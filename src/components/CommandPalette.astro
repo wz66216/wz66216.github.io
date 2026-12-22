@@ -1,0 +1,384 @@
+---
+import { getCollection } from 'astro:content';
+import { t, type Lang, defaultLang, getLangPrefix, getAlternateUrl } from '../i18n/utils';
+import CategoryIcon from './CategoryIcon.astro';
+
+interface Props {
+  lang?: Lang;
+  currentPath?: string;
+}
+
+const { lang = defaultLang, currentPath = '/' } = Astro.props;
+const prefix = getLangPrefix(lang);
+const altUrl = getAlternateUrl(currentPath);
+
+const posts = await getCollection('blog');
+const sorted = posts.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+
+const pageLinks = [
+  { label: t(lang, 'nav.home'), href: `${prefix}/`, meta: 'PAGE' },
+  { label: t(lang, 'nav.blog'), href: `${prefix}/blog`, meta: 'ARCHIVE' },
+  { label: t(lang, 'nav.about'), href: `${prefix}/about`, meta: 'PAGE' },
+];
+
+const quarterLinks = [
+  { category: '物理', label: t(lang, 'pillars.physics.title'), href: `${prefix}/blog?category=${encodeURIComponent('物理')}` },
+  { category: '量化', label: t(lang, 'pillars.quant.title'), href: `${prefix}/blog?category=${encodeURIComponent('量化')}` },
+  { category: '音乐', label: t(lang, 'pillars.music.title'), href: `${prefix}/blog?category=${encodeURIComponent('音乐')}` },
+  { category: '随笔', label: t(lang, 'pillars.essay.title'), href: `${prefix}/blog?category=${encodeURIComponent('随笔')}` },
+];
+---
+
+<dialog id="cmdk-dialog" class="cmdk-dialog" aria-label="Command palette">
+  <div class="cmdk-box paper-slip">
+    <div class="cmdk-head">
+      <span class="cmdk-badge">⌘K</span>
+      <input
+        id="cmdk-input"
+        type="text"
+        placeholder={t(lang, 'cmdk.placeholder')}
+        autocomplete="off"
+      />
+      <button type="button" class="cmdk-esc" id="cmdk-close">ESC</button>
+    </div>
+
+    <div class="cmdk-body" id="cmdk-body">
+      <div class="cmdk-group" data-group="posts">
+        <div class="cmdk-label">{t(lang, 'cmdk.section.posts')}</div>
+        {sorted.map((post) => {
+          const title = lang === 'en' ? post.data.title_en || post.data.title : post.data.title;
+          return (
+            <button
+              type="button"
+              class="cmdk-item"
+              data-href={`${prefix}/blog/${post.id}`}
+              data-search={`${post.data.title} ${post.data.title_en || ''} ${post.data.category} ${post.data.description}`}
+            >
+              <span class="cmdk-title">
+                <CategoryIcon category={post.data.category} size={15} class="cmdk-icon" />
+                <span>{title}</span>
+              </span>
+              <span class="cmdk-meta">{post.data.category}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div class="cmdk-group" data-group="nav">
+        <div class="cmdk-label">{t(lang, 'cmdk.section.nav')}</div>
+        {pageLinks.map((item) => (
+          <button
+            type="button"
+            class="cmdk-item"
+            data-href={item.href}
+            data-search={`${item.label} ${item.meta}`}
+          >
+            <span class="cmdk-title">{item.label}</span>
+            <span class="cmdk-meta">{item.meta}</span>
+          </button>
+        ))}
+        {quarterLinks.map((q) => (
+          <button
+            type="button"
+            class="cmdk-item"
+            data-href={q.href}
+            data-search={`${q.label} ${q.category}`}
+          >
+            <span class="cmdk-title">
+              <CategoryIcon category={q.category} size={15} class="cmdk-icon" />
+              <span>{q.label}</span>
+            </span>
+            <span class="cmdk-meta">QUARTER</span>
+          </button>
+        ))}
+      </div>
+
+      <div class="cmdk-group" data-group="actions">
+        <div class="cmdk-label">{t(lang, 'cmdk.section.actions')}</div>
+        <button type="button" class="cmdk-item" data-action="theme" data-search="theme dark light 黑板 旧本 棋钟 主题">
+          <span class="cmdk-title">{t(lang, 'cmdk.action.theme')}</span>
+          <span class="cmdk-meta">CLOCK</span>
+        </button>
+        <button type="button" class="cmdk-item" data-href={altUrl} data-search="language english chinese en 中文 英文 语言">
+          <span class="cmdk-title">{t(lang, 'cmdk.action.lang')}</span>
+          <span class="cmdk-meta">I18N</span>
+        </button>
+        <button type="button" class="cmdk-item" data-action="sound" data-search="sound audio 音效 木质 静音">
+          <span class="cmdk-title">{t(lang, 'cmdk.action.sound')}</span>
+          <span class="cmdk-meta" id="cmdk-sound-state">OFF</span>
+        </button>
+        <button type="button" class="cmdk-item" data-action="buddy" data-search="buddy hero 小人 安静 看书 漫游 桌宠 quiet roam">
+          <span class="cmdk-title">{t(lang, 'cmdk.action.buddy')}</span>
+          <span class="cmdk-meta" id="cmdk-buddy-state">ROAM</span>
+        </button>
+      </div>
+
+      <div id="cmdk-empty" class="cmdk-empty" hidden>{t(lang, 'cmdk.empty')}</div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  function syncCmdKSoundLabel() {
+    const el = document.getElementById('cmdk-sound-state');
+    const win = window as unknown as {
+      __isSketchSoundEnabled?: () => boolean;
+      __isBuddyQuiet?: () => boolean;
+    };
+    if (el) {
+      el.textContent = win.__isSketchSoundEnabled?.() ? 'ON' : 'OFF';
+    }
+    const buddyEl = document.getElementById('cmdk-buddy-state');
+    if (buddyEl) {
+      buddyEl.textContent = win.__isBuddyQuiet?.() ? 'QUIET' : 'ROAM';
+    }
+  }
+
+  function setupCmdK() {
+    const dialog = document.getElementById('cmdk-dialog') as HTMLDialogElement | null;
+    const input = document.getElementById('cmdk-input') as HTMLInputElement | null;
+    const closeBtn = document.getElementById('cmdk-close');
+    const emptyEl = document.getElementById('cmdk-empty');
+    if (!dialog || !input || dialog.dataset.bound) return;
+    dialog.dataset.bound = '1';
+
+    const allItems = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.cmdk-item'));
+    let activeIdx = 0;
+
+    function visibleItems() {
+      return allItems.filter((el) => !el.hidden);
+    }
+
+    function highlight() {
+      const vis = visibleItems();
+      allItems.forEach((el) => el.classList.remove('selected'));
+      if (vis[activeIdx]) {
+        vis[activeIdx].classList.add('selected');
+        vis[activeIdx].scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function filter(q: string) {
+      const needle = q.trim().toLowerCase();
+      let count = 0;
+      allItems.forEach((item) => {
+        const hay = (item.dataset.search || item.textContent || '').toLowerCase();
+        const match = !needle || hay.includes(needle);
+        item.hidden = !match;
+        if (match) count++;
+      });
+      dialog?.querySelectorAll<HTMLElement>('.cmdk-group').forEach((g) => {
+        const any = Array.from(g.querySelectorAll<HTMLButtonElement>('.cmdk-item')).some((i) => !i.hidden);
+        g.hidden = !any;
+      });
+      if (emptyEl) emptyEl.hidden = count > 0;
+      activeIdx = 0;
+      highlight();
+    }
+
+    function openDialog() {
+      if (!dialog) return;
+      syncCmdKSoundLabel();
+      if (!dialog.open) dialog.showModal();
+      input!.value = '';
+      filter('');
+      input!.focus();
+    }
+
+    function runItem(el: HTMLButtonElement) {
+      const href = el.dataset.href;
+      const action = el.dataset.action;
+      const win = window as unknown as {
+        __toggleSketchTheme?: () => void;
+        __toggleSketchSound?: () => boolean;
+        __toggleBuddyQuiet?: () => boolean;
+      };
+      if (action === 'sound') {
+        win.__toggleSketchSound?.();
+        syncCmdKSoundLabel();
+        return;
+      }
+      if (action === 'buddy') {
+        win.__toggleBuddyQuiet?.();
+        syncCmdKSoundLabel();
+        return;
+      }
+      dialog?.close();
+      if (href) {
+        window.location.href = href;
+      } else if (action === 'theme') {
+        win.__toggleSketchTheme?.();
+      }
+    }
+
+    window.addEventListener('open-cmdk', openDialog);
+    window.addEventListener('sketch-sound-changed', syncCmdKSoundLabel);
+    window.addEventListener('buddy-mode-changed', syncCmdKSoundLabel);
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (dialog.open) dialog.close();
+        else openDialog();
+      }
+    });
+
+    closeBtn?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+
+    input.addEventListener('input', () => filter(input.value));
+    input.addEventListener('keydown', (e) => {
+      const vis = visibleItems();
+      if (!vis.length) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % vis.length;
+        highlight();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeIdx = (activeIdx - 1 + vis.length) % vis.length;
+        highlight();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        runItem(vis[activeIdx]);
+      }
+    });
+
+    allItems.forEach((item) => item.addEventListener('click', () => runItem(item)));
+    syncCmdKSoundLabel();
+  }
+
+  document.addEventListener('astro:page-load', setupCmdK);
+  setupCmdK();
+</script>
+
+<style>
+  .cmdk-dialog {
+    padding: 0;
+    margin: 12vh auto auto;
+    border: none;
+    background: transparent;
+    width: min(560px, calc(100vw - 32px));
+    max-width: 100%;
+    overflow: visible;
+  }
+
+  .cmdk-dialog::backdrop {
+    background: rgba(23, 20, 17, 0.38);
+    backdrop-filter: blur(3px);
+  }
+
+  .cmdk-box {
+    overflow: hidden;
+  }
+
+  .cmdk-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 16px;
+    border-bottom: 1px dashed var(--border-pencil);
+  }
+
+  .cmdk-badge {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .cmdk-head input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--ink-strong);
+    font-size: 15px;
+    outline: none;
+  }
+
+  .cmdk-head input::placeholder {
+    color: var(--ink-subtle);
+  }
+
+  .cmdk-esc {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-subtle);
+    background: transparent;
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
+
+  .cmdk-body {
+    max-height: 54vh;
+    overflow-y: auto;
+    padding: 10px 12px 14px;
+  }
+
+  .cmdk-group + .cmdk-group {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-soft);
+  }
+
+  .cmdk-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-subtle);
+    padding: 0 8px 6px;
+    letter-spacing: 0.04em;
+  }
+
+  .cmdk-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    color: var(--ink);
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .cmdk-item:hover,
+  .cmdk-item.selected {
+    background: var(--accent-soft);
+    color: var(--ink-strong);
+  }
+
+  .cmdk-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .cmdk-icon {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .cmdk-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-subtle);
+    flex-shrink: 0;
+  }
+
+  .cmdk-empty {
+    padding: 28px 12px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--ink-subtle);
+  }
+</style>

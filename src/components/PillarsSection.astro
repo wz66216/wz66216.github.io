@@ -1,0 +1,193 @@
+---
+import { getCollection } from 'astro:content';
+import { t, type Lang, defaultLang, getLangPrefix } from '../i18n/utils';
+import CategoryIcon from './CategoryIcon.astro';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = defaultLang } = Astro.props;
+const prefix = getLangPrefix(lang);
+
+const posts = await getCollection('blog');
+const countBy = (cat: string) => posts.filter((p) => p.data.category === cat).length;
+
+const quarters = [
+  {
+    category: '物理',
+    title: t(lang, 'pillars.physics.title'),
+    desc: t(lang, 'pillars.physics.desc'),
+    count: countBy('物理'),
+  },
+  {
+    category: '量化',
+    title: t(lang, 'pillars.quant.title'),
+    desc: t(lang, 'pillars.quant.desc'),
+    count: countBy('量化'),
+  },
+  {
+    category: '音乐',
+    title: t(lang, 'pillars.music.title'),
+    desc: t(lang, 'pillars.music.desc'),
+    count: countBy('音乐'),
+  },
+  {
+    category: '随笔',
+    title: t(lang, 'pillars.essay.title'),
+    desc: t(lang, 'pillars.essay.desc'),
+    count: countBy('随笔'),
+  },
+];
+---
+
+<section class="quarters-section">
+  <div class="container">
+    <div class="section-head">
+      <h2 class="section-title">{t(lang, 'pillars.title')}</h2>
+      <span class="section-en">{t(lang, 'pillars.en')}</span>
+    </div>
+
+    <!-- Borderless 4-column index inked directly onto the graph paper -->
+    <div class="quarters-strip">
+      {quarters.map((q) => (
+        <a href={`${prefix}/blog?category=${encodeURIComponent(q.category)}`} class="quarter-col">
+          <div class="quarter-top">
+            <span class="quarter-icon">
+              <CategoryIcon category={q.category} size={19} />
+            </span>
+            <h3 class="quarter-name">{q.title}</h3>
+            <span class="quarter-count">{q.count} {t(lang, 'pillars.unit')}</span>
+          </div>
+          <p class="quarter-desc">{q.desc}</p>
+        </a>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .quarters-section {
+    padding: 16px 0 40px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .section-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--ink-strong);
+  }
+
+  .section-en {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--ink-subtle);
+  }
+
+  .quarters-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1.5px dashed var(--border-pencil);
+    border-bottom: 1.5px dashed var(--border-pencil);
+  }
+
+  .quarter-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 20px 18px;
+    border-right: 1px dashed var(--border-soft);
+    transition: background-color 0.18s ease;
+  }
+
+  .quarter-col:last-child {
+    border-right: none;
+  }
+
+  .quarter-col:hover {
+    background: var(--accent-soft);
+  }
+
+  .quarter-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .quarter-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink-muted);
+    transition: color 0.18s ease, transform 0.2s ease;
+  }
+
+  .quarter-col:hover .quarter-icon {
+    color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .quarter-name {
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight: 400;
+    color: var(--ink-strong);
+    transition: color 0.18s ease;
+  }
+
+  .quarter-col:hover .quarter-name {
+    color: var(--accent);
+  }
+
+  .quarter-count {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-subtle);
+  }
+
+  .quarter-desc {
+    font-size: 14.5px;
+    line-height: 1.68;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+
+  @media (max-width: 900px) {
+    .quarters-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .quarter-col:nth-child(2n) {
+      border-right: none;
+    }
+
+    .quarter-col:nth-child(1),
+    .quarter-col:nth-child(2) {
+      border-bottom: 1px dashed var(--border-soft);
+    }
+  }
+
+  @media (max-width: 540px) {
+    .quarters-strip {
+      grid-template-columns: 1fr;
+    }
+
+    .quarter-col {
+      border-right: none;
+      border-bottom: 1px dashed var(--border-soft);
+      padding: 16px 6px;
+    }
+
+    .quarter-col:last-child {
+      border-bottom: none;
+    }
+  }
+</style>

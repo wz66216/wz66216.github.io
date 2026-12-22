@@ -1,0 +1,373 @@
+---
+import { t, type Lang, defaultLang, getLangPrefix } from '../i18n/utils';
+import CategoryIcon from './CategoryIcon.astro';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = defaultLang } = Astro.props;
+const prefix = getLangPrefix(lang);
+
+const quarters = [
+  {
+    category: '物理',
+    title: t(lang, 'about.physics.title'),
+    desc: t(lang, 'about.physics.desc'),
+  },
+  {
+    category: '量化',
+    title: t(lang, 'about.quant.title'),
+    desc: t(lang, 'about.quant.desc'),
+  },
+  {
+    category: '音乐',
+    title: t(lang, 'about.music.title'),
+    desc: t(lang, 'about.music.desc'),
+  },
+  {
+    category: '随笔',
+    title: t(lang, 'about.essay.title'),
+    desc: t(lang, 'about.essay.desc'),
+  },
+] as const;
+---
+
+<section class="about-page">
+  <div class="container about-container">
+    <!-- Borderless Bio directly on graph paper + taped photo -->
+    <div class="bio-section">
+      <figure class="taped-portrait">
+        <span class="tape-strip" aria-hidden="true"></span>
+        <img
+          src="/images/avatar-sketch.jpg"
+          alt="Wang Zhai hand-drawn portrait"
+          width="220"
+          height="220"
+          loading="eager"
+        />
+        <figcaption class="portrait-caption">FIG 01 · WANG ZHAI</figcaption>
+      </figure>
+
+      <div class="bio-copy">
+        <h1 class="bio-title">{t(lang, 'about.page.title')}</h1>
+        <p class="bio-intro">{t(lang, 'about.intro')}</p>
+        <div class="bio-meta">
+          <span>Tsinghua University</span>
+          <span>·</span>
+          <span>Hangzhou</span>
+          <span>·</span>
+          <span>Neural QEC · Quantum Info · Neural Scaling Laws</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Borderless 2x2 Four Quarters Notes -->
+    <div class="quarters-grid">
+      {quarters.map((q) => (
+        <a href={`${prefix}/blog?category=${encodeURIComponent(q.category)}`} class="quarter-block">
+          <div class="quarter-head">
+            <span class="quarter-icon">
+              <CategoryIcon category={q.category} size={18} />
+            </span>
+            <h2 class="quarter-title">{q.title}</h2>
+          </div>
+          <p class="quarter-desc">{q.desc}</p>
+        </a>
+      ))}
+    </div>
+
+    <!-- Quiet ink-on-paper Contact / Postcard Footer -->
+    <div class="contact-section">
+      <div class="contact-copy">
+        <h2 class="contact-title">{t(lang, 'about.contact.title')}</h2>
+        <p class="contact-desc">{t(lang, 'about.contact.desc')}</p>
+        <div class="contact-links">
+          <a
+            href="https://github.com/wz66216"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="ink-link"
+          >
+            {t(lang, 'about.contact.github')}
+          </a>
+          <a href={`${prefix}/blog`} class="contact-link-muted">
+            {t(lang, 'hero.cta.primary')}
+          </a>
+        </div>
+      </div>
+
+      <div class="contact-sign" aria-label="王翟签名">
+        <span class="about-sig-wrap">
+          <span class="about-sig-text">王翟</span>
+          <svg class="about-sig-tail" width="96" height="10" viewBox="0 0 96 10" fill="none" aria-hidden="true">
+            <path
+              d="M2 7 C30 2.5, 62 8, 94 3"
+              stroke="var(--accent)"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </span>
+        <span class="sign-meta">HANGZHOU · WANGZHAI.PAGES.DEV</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .about-page {
+    padding: 32px 0 44px;
+  }
+
+  .about-container {
+    max-width: 920px;
+    display: flex;
+    flex-direction: column;
+    gap: 44px;
+  }
+
+  .bio-section {
+    display: grid;
+    grid-template-columns: 204px minmax(0, 1fr);
+    gap: 40px;
+    align-items: center;
+  }
+
+  .taped-portrait {
+    position: relative;
+    padding: 9px 9px 10px;
+    background: var(--bg-sheet);
+    border: 1px solid var(--border-pencil);
+    border-radius: 3px;
+    box-shadow: var(--shadow-sheet);
+    transform: rotate(-1.4deg);
+  }
+
+  .taped-portrait img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 2px;
+    border: 1px solid var(--border-soft);
+  }
+
+  :global([data-theme='dark']) .taped-portrait img {
+    filter: brightness(0.86) contrast(1.06) sepia(0.1);
+  }
+
+  .portrait-caption {
+    margin-top: 8px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-subtle);
+    letter-spacing: 0.05em;
+  }
+
+  .bio-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .bio-title {
+    font-family: var(--font-display);
+    font-size: clamp(30px, 3.8vw, 40px);
+    line-height: 1.25;
+    font-weight: 400;
+    color: var(--ink-strong);
+  }
+
+  .bio-intro {
+    font-size: 16px;
+    line-height: 1.85;
+    color: var(--ink);
+  }
+
+  .bio-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-subtle);
+  }
+
+  /* Borderless 2x2 Quarters */
+  .quarters-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1.5px dashed var(--border-pencil);
+    border-bottom: 1.5px dashed var(--border-pencil);
+  }
+
+  .quarter-block {
+    padding: 24px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-right: 1px dashed var(--border-soft);
+    border-bottom: 1px dashed var(--border-soft);
+    transition: background-color 0.16s ease;
+  }
+
+  .quarter-block:nth-child(2n) {
+    border-right: none;
+  }
+
+  .quarter-block:nth-child(n + 3) {
+    border-bottom: none;
+  }
+
+  .quarter-block:hover {
+    background: var(--accent-soft);
+  }
+
+  .quarter-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .quarter-icon {
+    display: inline-flex;
+    color: var(--ink-muted);
+    transition: color 0.16s ease, transform 0.18s ease;
+  }
+
+  .quarter-block:hover .quarter-icon {
+    color: var(--accent);
+    transform: translateY(-1px);
+  }
+
+  .quarter-title {
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight: 400;
+    color: var(--ink-strong);
+  }
+
+  .quarter-block:hover .quarter-title {
+    color: var(--accent);
+  }
+
+  .quarter-desc {
+    font-size: 14.5px;
+    line-height: 1.75;
+    color: var(--ink-muted);
+  }
+
+  /* Quiet Contact Footer */
+  .contact-section {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+
+  .contact-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    max-width: 520px;
+  }
+
+  .contact-title {
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--ink-strong);
+  }
+
+  .contact-desc {
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--ink-muted);
+  }
+
+  .contact-links {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding-top: 4px;
+  }
+
+  .contact-link-muted {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+
+  .contact-link-muted:hover {
+    color: var(--ink-strong);
+  }
+
+  .contact-sign {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .about-sig-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    transform: rotate(-4deg);
+    line-height: 1;
+    user-select: none;
+  }
+
+  .about-sig-text {
+    font-family: 'Liu Jian Mao Cao', 'hongleixingshu', cursive;
+    font-size: 36px;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    line-height: 0.95;
+  }
+
+  .about-sig-tail {
+    margin-top: -2px;
+    opacity: 0.72;
+  }
+
+  .sign-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-subtle);
+    letter-spacing: 0.04em;
+  }
+
+  @media (max-width: 720px) {
+    .bio-section {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+
+    .taped-portrait {
+      width: 184px;
+    }
+
+    .quarters-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .quarter-block {
+      border-right: none;
+      border-bottom: 1px dashed var(--border-soft);
+      padding: 18px 4px;
+    }
+
+    .quarter-block:last-child {
+      border-bottom: none;
+    }
+
+    .contact-sign {
+      align-items: flex-start;
+    }
+  }
+</style>

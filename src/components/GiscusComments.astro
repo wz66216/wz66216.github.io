@@ -1,93 +1,109 @@
 ---
-import type { Lang } from '../i18n/translations';
-import { t } from '../i18n/utils';
+import { t, type Lang, defaultLang } from '../i18n/utils';
 
 interface Props {
   lang?: Lang;
 }
 
-const { lang = 'zh' } = Astro.props;
+const { lang = defaultLang } = Astro.props;
 const giscusLang = lang === 'en' ? 'en' : 'zh-CN';
 ---
 
 <section class="comments-section">
-  <div class="chessboard-divider"></div>
-  <h2 class="comments-title">{t(lang, 'comments.title')}</h2>
-
-  <div class="giscus-wrapper">
-    <script
-      src="https://giscus.app/client.js"
-      data-repo="wz66216/wz66216.github.io"
-      data-repo-id="R_kgDORQMrpg"
-      data-category="Announcements"
-      data-category-id="DIC_kwDORQMrps4C2eCg"
-      data-mapping="pathname"
-      data-strict="0"
-      data-reactions-enabled="1"
-      data-emit-metadata="0"
-      data-input-position="bottom"
-      data-theme="preferred_color_scheme"
-      data-lang={giscusLang}
-      crossorigin="anonymous"
-      async
-    ></script>
+  <div class="comments-head">
+    <h2 class="comments-title">{t(lang, 'comments.title')}</h2>
+    <span class="comments-tag">GitHub Discussions</span>
   </div>
+  <div class="giscus-wrapper" id="giscus-mount" data-lang={giscusLang}></div>
 </section>
 
-<!-- Theme sync: notify giscus iframe when site theme changes -->
 <script>
-  function syncGiscusTheme() {
-    const theme = document.documentElement.getAttribute('data-theme');
-    const giscusTheme = theme === 'dark' ? 'dark' : 'light';
-
-    const iframe = document.querySelector<HTMLIFrameElement>('iframe.giscus-frame');
-    if (iframe) {
-      iframe.contentWindow?.postMessage(
-        { giscus: { setConfig: { theme: giscusTheme } } },
-        'https://giscus.app'
-      );
-    }
+  function currentGiscusTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   }
 
-  // Watch for theme attribute changes
-  const observer = new MutationObserver((mutations) => {
-    for (const mutation of mutations) {
-      if (mutation.attributeName === 'data-theme') {
-        syncGiscusTheme();
+  function syncGiscusTheme() {
+    const iframe = document.querySelector<HTMLIFrameElement>('iframe.giscus-frame');
+    iframe?.contentWindow?.postMessage(
+      { giscus: { setConfig: { theme: currentGiscusTheme() } } },
+      'https://giscus.app'
+    );
+  }
+
+  function mountGiscus() {
+    const mount = document.getElementById('giscus-mount');
+    if (!mount || mount.dataset.mounted === '1') return;
+    mount.dataset.mounted = '1';
+    mount.innerHTML = '';
+
+    const script = document.createElement('script');
+    script.src = 'https://giscus.app/client.js';
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.setAttribute('data-repo', 'wz66216/wz66216.github.io');
+    script.setAttribute('data-repo-id', 'R_kgDORQMrpg');
+    script.setAttribute('data-category', 'Announcements');
+    script.setAttribute('data-category-id', 'DIC_kwDORQMrps4C2eCg');
+    script.setAttribute('data-mapping', 'pathname');
+    script.setAttribute('data-strict', '0');
+    script.setAttribute('data-reactions-enabled', '1');
+    script.setAttribute('data-emit-metadata', '0');
+    script.setAttribute('data-input-position', 'bottom');
+    script.setAttribute('data-theme', currentGiscusTheme());
+    script.setAttribute('data-lang', mount.dataset.lang || 'zh-CN');
+    mount.appendChild(script);
+  }
+
+  if (document.documentElement.dataset.giscusObserved !== '1') {
+    document.documentElement.dataset.giscusObserved = '1';
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === 'data-theme') syncGiscusTheme();
       }
-    }
-  });
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme'],
-  });
+    window.addEventListener('message', (event) => {
+      if (event.origin !== 'https://giscus.app') return;
+      if (typeof event.data !== 'object' || !event.data.giscus) return;
+      syncGiscusTheme();
+    });
+  }
 
-  // Initial sync once giscus loads
-  window.addEventListener('message', (event) => {
-    if (event.origin !== 'https://giscus.app') return;
-    if (typeof event.data !== 'object' || !event.data.giscus) return;
-    // giscus is ready, sync theme
-    syncGiscusTheme();
-  });
+  document.addEventListener('astro:page-load', mountGiscus);
+  if (document.readyState !== 'loading') mountGiscus();
 </script>
 
 <style>
   .comments-section {
-    max-width: 720px;
-    margin: 0 auto;
-    margin-top: var(--space-xl);
+    margin-top: 32px;
+    padding-top: 20px;
+  }
+
+  .comments-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+    border-bottom: 1px dashed var(--border-pencil);
   }
 
   .comments-title {
-    font-family: var(--font-title);
-    font-size: 1.4rem;
-    font-weight: 900;
-    margin-bottom: var(--space-lg);
-    letter-spacing: 0.02em;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink-strong);
+  }
+
+  .comments-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-subtle);
   }
 
   .giscus-wrapper {
-    min-height: 150px;
+    min-height: 140px;
   }
 </style>

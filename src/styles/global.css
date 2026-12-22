@@ -1,204 +1,175 @@
-/* Reset */
-*, *::before, *::after {
+/* ==========================================================================
+   Wang Zhai — Open Notebook Ink-on-Graph-Paper Design System
+   Locked Palette: Vintage Kraft-Cream #E2D8C3 <-> Dark Chalkboard #171715
+   Grid: Ultra-dense 14px / 70px Engineering Graph Paper
+   Sole 5% Accent: Hero Blue-Black Fountain Pen (#243B55 / #9DBBD9)
+   ========================================================================== */
+
+:root {
+  /* Fonts: Flowing Cursive Running Script + Crisp Handwriting Body */
+  --font-display: 'hongleixingshu', 'Long Cang', 'Caveat', 'LXGW WenKai', cursive;
+  --font-body: 'LXGW WenKai', 'Long Cang', 'Kaiti SC', 'STKaiti', Georgia, serif;
+  --font-mono: 'Maple Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Spacing Scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+  --sp-9: 84px;
+
+  /* Layout */
+  --container-max: 1040px;
+  --sheet-max: 760px;
+
+  /* Grid Geometry (Ultra-Dense 14px / 70px) */
+  --grid-minor-size: 14px;
+  --grid-major-size: 70px;
+
+  /* Light Mode: Vintage Kraft-Cream Notebook (#E2D8C3) */
+  --bg-canvas: #e2d8c3;
+  --bg-canvas-fade: rgba(226, 216, 195, 0.9);
+  --grid-minor: rgba(42, 36, 28, 0.09);
+  --grid-major: rgba(42, 36, 28, 0.175);
+  --bg-card: #ece4d3;
+  --bg-sheet: #f5efe3;
+  --bg-subtle: #d8ceb7;
+  --tape-bg: rgba(214, 202, 177, 0.72);
+
+  --ink-strong: #110f0c;
+  --ink: #1d1915;
+  --ink-muted: #393229;
+  --ink-subtle: #574e42;
+
+  --stroke: #1f1c18;
+  --border-pencil: rgba(29, 25, 20, 0.56);
+  --border-soft: rgba(29, 25, 20, 0.34);
+  --shadow-sketch: 4px 4px 0 rgba(29, 26, 23, 0.11);
+  --shadow-sheet: 0 18px 42px -26px rgba(34, 28, 20, 0.28), 0 2px 6px rgba(34, 28, 20, 0.06);
+
+  /* Sole 5% Accent: Hero Blue-Black Fountain Pen */
+  --accent: #243b55;
+  --accent-on: #f2ebdc;
+  --accent-soft: rgba(36, 59, 85, 0.085);
+  --accent-line: rgba(36, 59, 85, 0.42);
+
+  /* Pencil Hatch Pattern */
+  --hatch: repeating-linear-gradient(
+    -45deg,
+    rgba(29, 26, 23, 0.12) 0 1.5px,
+    transparent 1.5px 5.5px
+  );
+
+  /* View Transition Ink-Wash Origin */
+  --wash-x: 88vw;
+  --wash-y: 36px;
+}
+
+[data-theme='dark'] {
+  /* Dark Mode: Monochrome Chalkboard (#171715) */
+  --bg-canvas: #171715;
+  --bg-canvas-fade: rgba(23, 23, 21, 0.9);
+  --grid-minor: rgba(236, 231, 218, 0.064);
+  --grid-major: rgba(236, 231, 218, 0.132);
+  --bg-card: #1f1f1c;
+  --bg-sheet: #21211d;
+  --bg-subtle: #282824;
+  --tape-bg: rgba(54, 52, 46, 0.78);
+
+  --ink-strong: #f6f2e8;
+  --ink: #e5dfd2;
+  --ink-muted: #b6afa1;
+  --ink-subtle: #8f887b;
+
+  --stroke: #ece7da;
+  --border-pencil: rgba(236, 231, 218, 0.48);
+  --border-soft: rgba(220, 214, 200, 0.3);
+  --shadow-sketch: 4px 4px 0 rgba(0, 0, 0, 0.36);
+  --shadow-sheet: 0 20px 48px -24px rgba(0, 0, 0, 0.7), 0 1px 4px rgba(0, 0, 0, 0.35);
+
+  /* Sole 5% Accent: Chalk-Lifted Hero Blue-Black */
+  --accent: #9dbbd9;
+  --accent-on: #171715;
+  --accent-soft: rgba(157, 187, 217, 0.12);
+  --accent-line: rgba(157, 187, 217, 0.42);
+
+  --hatch: repeating-linear-gradient(
+    -45deg,
+    rgba(243, 239, 228, 0.12) 0 1.5px,
+    transparent 1.5px 5.5px
+  );
+}
+
+/* ==========================================================================
+   Circular Ink-Wash Theme Reveal via Native View Transitions API
+   ========================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-wash-active::view-transition-new(root) {
+  animation: inkWashReveal 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes inkWashReveal {
+  from {
+    clip-path: circle(0px at var(--wash-x) var(--wash-y));
+  }
+  to {
+    clip-path: circle(150vmax at var(--wash-x) var(--wash-y));
+  }
+}
+
+/* ==========================================================================
+   Base Reset & Dense 14px Engineering Graph Paper Canvas
+   ========================================================================== */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-:root {
-  /* Spacing */
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 32px;
-  --space-xl: 64px;
-  --space-2xl: 128px;
-  
-  /* Fonts */
-  --font-main: 'Inter', 'Noto Sans SC', sans-serif;
-  --font-title: 'Inter', 'Noto Sans SC', sans-serif;
-  --font-code: 'JetBrains Mono', monospace;
-}
-
-/* Light Theme (Default) */
-[data-theme="light"] {
-  --color-bg-white: #FFFFFF;
-  --color-bg-black: #F0F0F0;
-  --color-text-primary: #1A1A1A;
-  --color-text-secondary: #6B6B6B;
-  --color-border: #E0E0E0;
-  --color-accent: #1A1A1A;
-  --color-inverse: #FFFFFF;
-  /* Contrast section: true dark background for alternating sections */
-  --color-section-dark-bg: #1A1A1A;
-  --color-section-dark-text: #F5F5F5;
-  --color-section-dark-muted: #9E9E9E;
-  --color-section-dark-border: #333333;
-}
-
-/* Dark Theme */
-[data-theme="dark"] {
-  --color-bg-white: #1E1E1E;
-  --color-bg-black: #121212;
-  --color-text-primary: #F5F5F5;
-  --color-text-secondary: #9E9E9E;
-  --color-border: #333333;
-  --color-accent: #FFFFFF;
-  --color-inverse: #000000;
-  /* Contrast section: slightly lighter dark for alternating sections */
-  --color-section-dark-bg: #0A0A0A;
-  --color-section-dark-text: #F5F5F5;
-  --color-section-dark-muted: #9E9E9E;
-  --color-section-dark-border: #444444;
-}
-
-/* Cyberpunk Theme (Night City 2077) */
-[data-theme="cyberpunk"] {
-  --color-bg-white: #050A0E;
-  --color-bg-black: #09121A;
-  --color-text-primary: #FCEE0A; /* Neon Yellow */
-  --color-text-secondary: #00F0FF; /* Cyan */
-  --color-border: #FF003C; /* Neon Red */
-  --color-accent: #00F0FF;
-  --color-inverse: #000000;
-  
-  --color-section-dark-bg: #020406;
-  --color-section-dark-text: #FCEE0A;
-  --color-section-dark-muted: #00F0FF;
-  --color-section-dark-border: #FF003C;
-}
-
-/* --- Cyberpunk Specific Effects --- */
-[data-theme="cyberpunk"] h1, 
-[data-theme="cyberpunk"] h2, 
-[data-theme="cyberpunk"] h3,
-[data-theme="cyberpunk"] .king-circle {
-  text-shadow: 0 0 5px rgba(252, 238, 10, 0.5), 0 0 10px rgba(252, 238, 10, 0.3);
-}
-
-[data-theme="cyberpunk"] a:hover {
-  text-shadow: 0 0 8px var(--color-accent);
-}
-
-/* Glowing borders for specific UI elements */
-[data-theme="cyberpunk"] .control-btn,
-[data-theme="cyberpunk"] .action-btn,
-[data-theme="cyberpunk"] .king-circle {
-  box-shadow: 0 0 8px rgba(255, 0, 60, 0.4), inset 0 0 8px rgba(255, 0, 60, 0.2);
-}
-
-/* Cyberpunk Cut-corners effect for cards and buttons (disabling rounded borders) */
-[data-theme="cyberpunk"] .meta-card,
-[data-theme="cyberpunk"] .action-btn {
-  border-radius: 0 !important;
-  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
-}
-
-/* Cyberpunk Overrides: Hide/Replace Chess Elements */
-/* 1. Replace King Logo with Terminal Prompt */
-[data-theme="cyberpunk"] .king-circle {
-  color: transparent !important;
-  position: relative;
-  border-radius: 0;
-  text-shadow: none;
-}
-[data-theme="cyberpunk"] .king-circle::after {
-  content: ">_";
-  color: var(--color-text-primary);
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-code);
-  font-size: 26px;
-  text-shadow: 0 0 5px rgba(252, 238, 10, 0.5), 0 0 10px rgba(252, 238, 10, 0.3);
-}
-
-/* 2. Replace Nav Chess Markers with Lightning */
-[data-theme="cyberpunk"] .chess-marker {
-  color: transparent;
-  position: relative;
-}
-[data-theme="cyberpunk"] .chess-marker::after {
-  content: "⚡";
-  color: var(--color-accent);
-  position: absolute;
-  left: 0;
-  font-size: 1.1rem;
-}
-
-/* 3. Replace Chessboard Divider with Neon Laser Line */
-[data-theme="cyberpunk"] .chessboard-divider {
-  background-image: none;
-  background-color: var(--color-border);
-  height: 2px;
-  opacity: 0.8;
-  box-shadow: 0 0 8px var(--color-border), 0 0 15px var(--color-border);
-}
-
-/* 4. Transform Hero Chessboard into Cyberpunk Pixel Wave */
-[data-theme="cyberpunk"] .chessboard-bg {
-  opacity: 0.6 !important;
-}
-
-[data-theme="cyberpunk"] .chessboard-bg .square {
-  background-color: var(--color-text-secondary) !important;
-  animation: pixelWave 3s infinite ease-in-out !important;
-  animation-delay: var(--delay) !important;
-  transform: scale(0.8);
-  border-radius: 0;
-}
-
-@keyframes pixelWave {
-  0%, 100% {
-    opacity: 0.05;
-    transform: scale(0.8) translateY(0);
-    background-color: var(--color-text-primary);
-    box-shadow: none;
-  }
-  50% {
-    opacity: 0.6;
-    transform: scale(1) translateY(-15px);
-    background-color: var(--color-text-secondary);
-    box-shadow: 0 0 15px var(--color-text-secondary);
-  }
-}
-
-/* 5. Make section backgrounds slightly transparent so Matrix canvas shows through */
-[data-theme="cyberpunk"] #hero,
-[data-theme="cyberpunk"] #about,
-[data-theme="cyberpunk"] #skills,
-[data-theme="cyberpunk"] #blog,
-[data-theme="cyberpunk"] footer,
-[data-theme="cyberpunk"] .post-layout {
-  background-color: transparent !important;
-}
-
-
 html {
-  font-family: var(--font-main);
-  background-color: var(--color-bg-white);
-  color: var(--color-text-primary);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.78;
+  background-color: var(--bg-canvas);
+  color: var(--ink);
   scroll-behavior: smooth;
-  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   min-height: 100vh;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  background-color: var(--bg-canvas);
+  background-image:
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+  background-size:
+    var(--grid-minor-size) var(--grid-minor-size),
+    var(--grid-minor-size) var(--grid-minor-size),
+    var(--grid-major-size) var(--grid-major-size),
+    var(--grid-major-size) var(--grid-major-size);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
 }
 
-.main-content {
-  margin-left: 240px;
-  min-height: 100vh;
-}
-
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-title);
-  font-weight: 900;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink-strong);
 }
 
 a {
@@ -206,208 +177,337 @@ a {
   text-decoration: none;
 }
 
-code, pre {
-  font-family: var(--font-code);
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
 }
 
-/* Chessboard Divider Utility */
-.chessboard-divider {
-  height: 8px;
-  width: 100%;
-  background-image: linear-gradient(90deg, var(--color-text-primary) 50%, transparent 50%);
-  background-size: 16px 100%;
-  opacity: 0.2;
-  margin: var(--space-lg) 0;
+button,
+input {
+  font-family: inherit;
+  font-size: inherit;
 }
 
-/* =========================================
-   Focus Mode (Reader Mode)
-   ========================================= */
-body.focus-mode .sidebar {
-  transform: translateX(-100%);
-  opacity: 0;
-  pointer-events: none;
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 3px;
 }
 
-body.focus-mode .main-content {
-  margin-left: 0;
-  display: flex;
-  justify-content: center;
-}
-
-body.focus-mode .post-layout {
-  justify-content: center;
-}
-
-body.focus-mode .post-sidebar {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-20px);
-}
-
-/* Keep the meta sidebar visible but hide non-action cards */
-body.focus-mode .post-meta-sidebar .inspiration-card,
-body.focus-mode .post-meta-sidebar .license-card {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(20px);
-  height: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-  overflow: hidden;
-}
-
-/* Make the action card stand out in focus mode */
-body.focus-mode .post-meta-sidebar .actions-card {
-  border-color: var(--color-text-primary);
-  box-shadow: 4px 4px 0px var(--color-border);
-  transform: translateY(-2px);
-}
-
-body.focus-mode .post-meta-sidebar .actions-card .action-btn#focus-mode-btn {
-  background: var(--color-text-primary);
-  color: var(--color-bg-white);
-}
-
-/* Focus mode transitions */
-.sidebar, .main-content, .post-sidebar, .post-meta-sidebar, .meta-card {
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
+/* Layout Shell */
 .container {
-  max-width: 1200px;
+  width: 100%;
+  max-width: var(--container-max);
   margin: 0 auto;
-  padding: 0 var(--space-md);
+  padding: 0 var(--sp-5);
 }
 
-/* Utility classes */
-.text-center { text-align: center; }
-.font-bold { font-weight: 700; }
-.font-black { font-weight: 900; }
-
-/* --- Animations --- */
-
-/* 1. Scroll Entrance Base */
-.animate-on-scroll {
-  opacity: 1;
-  transform: none;
-  transition: opacity 0.6s ease-out, transform 0.6s ease-out;
-  will-change: opacity, transform;
-}
-
-.animations-ready .animate-on-scroll {
-  opacity: 0;
-  transform: translateY(20px);
-}
-
-.animations-ready .animate-on-scroll.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* 2. Chess Piece Drop (Staggered) */
-@keyframes pieceDrop {
-  0% {
-    opacity: 0;
-    transform: translateY(-40px) scale(0.9);
-  }
-  60% {
-    opacity: 0.8;
-    transform: translateY(5px) scale(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+@media (max-width: 640px) {
+  .container {
+    padding: 0 var(--sp-4);
   }
 }
 
-.animate-drop {
-  opacity: 1;
+.main-content {
+  flex: 1;
+  width: 100%;
+  padding-top: 40px;
+  padding-bottom: 52px;
 }
 
-.animations-ready .animate-drop {
-  opacity: 0;
-}
-
-.animations-ready .animate-drop.visible {
-  animation: pieceDrop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; /* Bouncy "plonk" */
-  animation-delay: calc(var(--stagger, 0) * 0.1s);
-}
-
-/* 3. Knight Move (L-Shape) */
-@keyframes knightMove {
-  0% {
-    opacity: 0;
-    transform: translate(-30px, -30px); /* Top-Left start */
-  }
-  50% {
-    opacity: 0.5;
-    transform: translate(0, -30px); /* Move Right */
-  }
-  100% {
-    opacity: 1;
-    transform: translate(0, 0); /* Move Down */
-  }
-}
-
-.animate-knight {
-  opacity: 1;
-}
-
-.animations-ready .animate-knight {
-  opacity: 0;
-}
-
-.animations-ready .animate-knight.visible {
-  animation: knightMove 0.8s cubic-bezier(0.2, 0, 0.2, 1) forwards;
-  animation-delay: calc(var(--stagger, 0) * 0.1s);
-}
-
-/* 4. Theme Transition (Board Flip) */
-/* Applied to <body> or specific container during theme toggle */
-.theme-transitioning {
-  animation: boardFlip 0.6s ease-in-out;
-  pointer-events: none; /* Prevent clicks during flip */
-}
-
-@keyframes boardFlip {
-  0% {
-    transform: perspective(1000px) rotateY(0deg);
-    opacity: 1;
-  }
-  50% {
-    transform: perspective(1000px) rotateY(90deg);
-    opacity: 0.5;
-  }
-  100% {
-    transform: perspective(1000px) rotateY(0deg);
-    opacity: 1;
-  }
-}
-
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .main-content {
-    margin-left: 0;
-    padding-top: 56px;
+    padding-top: 48px;
   }
 }
 
-/* 5. Reduced Motion */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+/* ==========================================================================
+   Restrained Paper & Ink Primitives (Only for genuine physical paper objects)
+   ========================================================================== */
 
-  .animate-on-scroll,
-  .animate-drop,
-  .animate-knight {
-    opacity: 1 !important;
-    transform: none !important;
+/* Lightweight pinned sheet for Dialog / Dropdowns */
+.paper-slip {
+  position: relative;
+  background-color: var(--bg-sheet);
+  border: 1px solid var(--border-pencil);
+  border-radius: 6px;
+  box-shadow: var(--shadow-sheet);
+}
+
+/* Long-form reading manuscript sheet (used ONLY on Blog Post body) */
+.article-sheet {
+  position: relative;
+  background-color: var(--bg-sheet);
+  border: 1px solid var(--border-pencil);
+  border-radius: 4px 9px 5px 7px / 7px 5px 9px 4px;
+  box-shadow: var(--shadow-sheet);
+}
+
+.tape-strip {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 64px;
+  height: 15px;
+  transform: translateX(-50%) rotate(-1.6deg);
+  background: var(--tape-bg);
+  border-left: 1px dashed var(--border-soft);
+  border-right: 1px dashed var(--border-soft);
+  pointer-events: none;
+}
+
+/* Unboxed Pure-Ink Maturity Margin Annotation (!? / ∞ / !!) */
+.stage-note {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.stage-note[data-stage='evergreen'] {
+  color: var(--accent);
+}
+
+.stage-note[data-stage='budding'] {
+  color: var(--ink-muted);
+}
+
+.stage-note[data-stage='seedling'] {
+  color: var(--ink-subtle);
+}
+
+.divider {
+  width: 100%;
+  height: 1.5px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--border-pencil) 0 7px,
+    transparent 7px 11px
+  );
+  border: none;
+}
+
+.ink-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent);
+  padding-bottom: 2px;
+  border-bottom: 1.5px solid var(--accent-line);
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.ink-link:hover {
+  border-bottom-color: var(--accent);
+  transform: translateX(2px);
+}
+
+/* Stop-Motion Pencil Boil */
+@keyframes pencilBoil {
+  0%, 100% {
+    filter: url(#boil-a);
+  }
+  50% {
+    filter: url(#boil-b);
+  }
+}
+
+.boil {
+  animation: pencilBoil 0.46s steps(2) infinite;
+}
+
+/* Rough-Notation Draw Animation */
+.rn-draw {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 0;
+  animation: rnStroke 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+@keyframes rnStroke {
+  from {
+    stroke-dashoffset: 420;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Search Highlight */
+mark {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 0 2px;
+  border-radius: 2px;
+  border-bottom: 1.5px solid var(--accent);
+}
+
+/* ==========================================================================
+   Editorial Prose + KaTeX + Tufte Sidenotes
+   ========================================================================== */
+.prose {
+  font-family: var(--font-body);
+  font-size: 16.5px;
+  line-height: 1.92;
+  color: var(--ink);
+}
+
+.prose h2 {
+  font-family: var(--font-display);
+  font-size: 27px;
+  line-height: 1.38;
+  font-weight: 400;
+  color: var(--ink-strong);
+  margin-top: 38px;
+  margin-bottom: 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--border-pencil);
+  scroll-margin-top: 100px;
+}
+
+.prose h3 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--ink-strong);
+  margin-top: 26px;
+  margin-bottom: 10px;
+  scroll-margin-top: 100px;
+}
+
+.prose p {
+  margin-bottom: 18px;
+}
+
+.prose ul,
+.prose ol {
+  margin-bottom: 18px;
+  padding-left: 24px;
+}
+
+.prose li {
+  margin-bottom: 6px;
+}
+
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 4px;
+}
+
+.prose a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.prose blockquote {
+  margin: 22px 0;
+  padding: 12px 18px;
+  border-left: 2px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink-muted);
+}
+
+.prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  background: var(--bg-subtle);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: var(--ink-strong);
+}
+
+.prose pre {
+  margin: 22px 0;
+  padding: 16px 18px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.prose pre code {
+  background: transparent;
+  padding: 0;
+  line-height: 1.65;
+}
+
+.prose .katex-display {
+  margin: 22px 0;
+  padding: 14px 16px;
+  border-top: 1px dashed var(--border-soft);
+  border-bottom: 1px dashed var(--border-soft);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.prose .katex {
+  font-size: 1.05em;
+}
+
+/* Tufte Margin Sidenotes (Desktop Right Graph-Paper Margin, Mobile Inline) */
+.prose .sidenote-ref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin: 0 2px;
+  vertical-align: super;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+}
+
+.prose .sidenote {
+  display: block;
+  margin: 10px 0 16px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.68;
+  color: var(--ink-muted);
+  border-left: 1.5px dashed var(--accent-line);
+}
+
+@media (min-width: 1260px) {
+  .prose .sidenote {
+    float: right;
+    clear: right;
+    width: 220px;
+    margin: 2px -274px 16px 0;
+    padding: 4px 0 4px 12px;
+    background: transparent;
+    border-left: 1.5px dashed var(--border-pencil);
+  }
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .boil,
+  .rn-draw {
     animation: none !important;
-    transition: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
   }
 }

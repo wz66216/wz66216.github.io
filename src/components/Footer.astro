@@ -1,54 +1,164 @@
 ---
-import { t, type Lang, defaultLang } from '../i18n/utils';
+import { t, type Lang, defaultLang, getAlternateUrl, getAlternateLangLabel } from '../i18n/utils';
 
 interface Props {
   lang?: Lang;
+  currentPath?: string;
 }
 
-const { lang = defaultLang } = Astro.props;
+const { lang = defaultLang, currentPath = '/' } = Astro.props;
+const alternateUrl = getAlternateUrl(currentPath);
+const alternateLabel = getAlternateLangLabel(lang);
 ---
 
-<footer>
-  <div class="chessboard-divider" role="separator"></div>
-  <div class="content">
-    <p>
-      {t(lang, 'footer.copyright')}
-      <span class="separator">|</span>
-      <a href="/admin/index.html" class="admin-link">{t(lang, 'footer.admin')}</a>
-    </p>
+<footer class="site-footer">
+  <div class="container">
+    <div class="divider"></div>
+    <div class="footer-row">
+      <div class="footer-left">
+        <span class="copyright">{t(lang, 'footer.copyright')}</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span class="bj-clock">
+          {t(lang, 'footer.city')} <span id="footer-bj-clock">--:--</span>
+        </span>
+      </div>
+
+      <div class="footer-right">
+        <span class="footer-sig-wrap" aria-label="王翟签名">
+          <span class="footer-sig-text">王翟</span>
+          <svg class="footer-sig-tail" width="70" height="8" viewBox="0 0 70 8" fill="none" aria-hidden="true">
+            <path
+              d="M2 5.5 C22 2, 46 6.5, 68 2.5"
+              stroke="var(--accent)"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
+          </svg>
+        </span>
+        <div class="footer-links">
+          <a href="https://github.com/wz66216" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <span class="sep" aria-hidden="true">·</span>
+          <a href={alternateUrl}>{alternateLabel}</a>
+          <span class="sep" aria-hidden="true">·</span>
+          <button type="button" class="footer-cmdk" id="footer-cmdk-btn">
+            {t(lang, 'footer.cmdkHint')}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </footer>
 
+<script>
+  function updateFooterClock() {
+    const el = document.getElementById('footer-bj-clock');
+    if (!el) return;
+    try {
+      el.textContent = new Intl.DateTimeFormat('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(new Date());
+    } catch {
+      el.textContent = new Date().toTimeString().slice(0, 5);
+    }
+  }
+
+  function bindFooter() {
+    updateFooterClock();
+    const btn = document.getElementById('footer-cmdk-btn');
+    if (btn && !btn.dataset.bound) {
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', () => window.dispatchEvent(new CustomEvent('open-cmdk')));
+    }
+  }
+
+  document.addEventListener('astro:page-load', bindFooter);
+  bindFooter();
+  setInterval(updateFooterClock, 20000);
+</script>
+
 <style>
-  footer {
-    padding-bottom: var(--space-lg);
-    background-color: var(--color-bg-white);
-    color: var(--color-text-secondary);
+  .site-footer {
+    padding-top: 28px;
+    padding-bottom: 72px;
   }
 
-  /* Divider spacing */
-  .chessboard-divider {
-    margin-bottom: var(--space-lg);
+  .footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding-top: 20px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-subtle);
   }
 
-  .content {
-    text-align: center;
-    font-size: 0.85rem;
-    font-family: var(--font-main);
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
-  .separator {
-    margin: 0 var(--space-sm);
-    color: var(--color-border);
+  .sep {
+    opacity: 0.45;
   }
 
-  .admin-link {
-    color: var(--color-text-secondary);
-    text-decoration: none;
-    transition: color 0.2s ease;
+  .bj-clock {
+    color: var(--ink-muted);
   }
 
-  .admin-link:hover {
-    color: var(--color-primary);
+  .footer-sig-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1;
+    transform: rotate(-4deg);
+    margin-right: 4px;
+    user-select: none;
+  }
+
+  .footer-sig-text {
+    font-family: 'Liu Jian Mao Cao', 'hongleixingshu', cursive;
+    font-size: 26px;
+    font-weight: 400;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    line-height: 0.95;
+  }
+
+  .footer-sig-tail {
+    margin-top: -2px;
+    opacity: 0.72;
+  }
+
+  .footer-links {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .footer-links a,
+  .footer-cmdk {
+    color: var(--ink-muted);
+    background: transparent;
+    border: none;
+    padding: 0;
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+    transition: color 0.16s ease;
+  }
+
+  .footer-links a:hover,
+  .footer-cmdk:hover {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
 </style>

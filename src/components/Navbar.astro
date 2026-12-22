@@ -1,0 +1,311 @@
+---
+import { t, type Lang, defaultLang, getLangPrefix, getAlternateUrl, getAlternateLangLabel } from '../i18n/utils';
+
+interface Props {
+  lang?: Lang;
+  currentPath?: string;
+}
+
+const { lang = defaultLang, currentPath = '/' } = Astro.props;
+const prefix = getLangPrefix(lang);
+const alternateUrl = getAlternateUrl(currentPath);
+const alternateLangLabel = getAlternateLangLabel(lang);
+
+const navItems = [
+  { name: t(lang, 'nav.home'), path: `${prefix}/`, exact: true },
+  { name: t(lang, 'nav.blog'), path: `${prefix}/blog`, exact: false },
+  { name: t(lang, 'nav.about'), path: `${prefix}/about`, exact: false },
+];
+
+function isActive(itemPath: string, exact: boolean): boolean {
+  const cleanCurrent = currentPath.replace(/\/+$/, '') || '/';
+  const cleanItem = itemPath.replace(/\/+$/, '') || '/';
+  if (exact) return cleanCurrent === cleanItem;
+  return cleanCurrent === cleanItem || cleanCurrent.startsWith(`${cleanItem}/`);
+}
+---
+
+<header class="site-header" id="site-header">
+  <div class="container header-inner">
+    <nav class="header-nav" aria-label="Main navigation">
+      {navItems.map((item) => (
+        <a href={item.path} class:list={['nav-link', { active: isActive(item.path, item.exact) }]}>
+          {item.name}
+        </a>
+      ))}
+
+      <span class="nav-sep" aria-hidden="true">·</span>
+
+      <a href={alternateUrl} class="nav-link nav-lang" aria-label="Switch language">
+        {alternateLangLabel}
+      </a>
+
+      <!-- Minimalist hand-drawn line-art Chess Clock (Vintage Paper <-> Dark Chalkboard) -->
+      <button
+        type="button"
+        class="clock-toggle"
+        id="chess-clock-toggle"
+        aria-label={t(lang, 'clock.aria')}
+        title={t(lang, 'clock.aria')}
+        data-title-light={t(lang, 'clock.black')}
+        data-title-dark={t(lang, 'clock.white')}
+      >
+        <svg class="clock-svg" width="30" height="22" viewBox="0 0 30 22" fill="none" aria-hidden="true">
+          <path class="plunger-left" d="M6.5 4.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          <path class="stem-left" d="M9 4.5v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          <path class="plunger-right" d="M18.5 4.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          <path class="stem-right" d="M21 4.5v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          <rect x="2.2" y="6.8" width="25.6" height="13.2" rx="2.6" stroke="currentColor" stroke-width="1.4" />
+          <circle cx="9.2" cy="13.4" r="3.6" stroke="currentColor" stroke-width="1.2" />
+          <path d="M9.2 13.4V11.3M9.2 13.4l1.5.9" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" />
+          <circle cx="20.8" cy="13.4" r="3.6" stroke="currentColor" stroke-width="1.2" />
+          <path d="M20.8 13.4V11.4M20.8 13.4l-1.4 1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" />
+        </svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<script>
+  let audioCtx: AudioContext | null = null;
+  function isSoundEnabled(): boolean {
+    return localStorage.getItem('sketch-sound') === 'on';
+  }
+  function playWoodClick(pitch = 230) {
+    if (!isSoundEnabled()) return;
+    try {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!audioCtx) audioCtx = new AC();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(62, audioCtx.currentTime + 0.055);
+      gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.06);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.065);
+    } catch {}
+  }
+
+  const win = window as unknown as {
+    __playWoodClick?: (p?: number) => void;
+    __toggleSketchTheme?: () => void;
+    __toggleSketchSound?: () => boolean;
+    __isSketchSoundEnabled?: () => boolean;
+  };
+  win.__playWoodClick = playWoodClick;
+  win.__isSketchSoundEnabled = isSoundEnabled;
+  win.__toggleSketchSound = () => {
+    const next = !isSoundEnabled();
+    localStorage.setItem('sketch-sound', next ? 'on' : 'off');
+    if (next) playWoodClick(260);
+    window.dispatchEvent(new CustomEvent('sketch-sound-changed', { detail: { enabled: next } }));
+    return next;
+  };
+
+  function syncClockVisuals() {
+    const btn = document.getElementById('chess-clock-toggle');
+    if (!btn) return;
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.setAttribute('data-mode', dark ? 'dark' : 'light');
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    const title = dark ? btn.dataset.titleDark : btn.dataset.titleLight;
+    if (title) btn.title = title;
+  }
+
+  function applyThemeWithInkWash(nextTheme: 'light' | 'dark', triggerEl?: HTMLElement | null) {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    if (current === nextTheme) return;
+
+    playWoodClick(nextTheme === 'dark' ? 185 : 275);
+
+    const rect = triggerEl?.getBoundingClientRect();
+    if (rect) {
+      document.documentElement.style.setProperty('--wash-x', `${Math.round(rect.left + rect.width / 2)}px`);
+      document.documentElement.style.setProperty('--wash-y', `${Math.round(rect.top + rect.height / 2)}px`);
+    }
+
+    const doSwap = () => {
+      document.documentElement.setAttribute('data-theme', nextTheme);
+      localStorage.setItem('theme', nextTheme);
+      syncClockVisuals();
+    };
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+    if (!reduced && typeof doc.startViewTransition === 'function') {
+      document.documentElement.classList.add('theme-wash-active');
+      const vt = doc.startViewTransition(doSwap);
+      vt.finished.finally(() => document.documentElement.classList.remove('theme-wash-active'));
+    } else {
+      doSwap();
+    }
+  }
+
+  win.__toggleSketchTheme = () => {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    applyThemeWithInkWash(current === 'dark' ? 'light' : 'dark', document.getElementById('chess-clock-toggle'));
+  };
+
+  function setupNavbar() {
+    syncClockVisuals();
+
+    const clockBtn = document.getElementById('chess-clock-toggle');
+    if (clockBtn && !clockBtn.dataset.bound) {
+      clockBtn.dataset.bound = '1';
+      clockBtn.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme') || 'light';
+        applyThemeWithInkWash(current === 'dark' ? 'light' : 'dark', clockBtn);
+      });
+    }
+
+    const updateScrollState = () => {
+      const header = document.getElementById('site-header');
+      header?.classList.toggle('scrolled', window.scrollY > 18);
+    };
+    if (document.body.dataset.headerScrollBound !== '1') {
+      document.body.dataset.headerScrollBound = '1';
+      window.addEventListener('scroll', updateScrollState, { passive: true });
+    }
+    updateScrollState();
+
+    const cur = window.location.pathname.replace(/\/+$/, '') || '/';
+    document.querySelectorAll<HTMLAnchorElement>('.site-header .nav-link:not(.nav-lang)').forEach((a) => {
+      const href = (a.getAttribute('href') || '/').replace(/\/+$/, '') || '/';
+      const isHome = href === '/' || href === '/en';
+      const active = isHome ? cur === href : cur === href || cur.startsWith(`${href}/`);
+      a.classList.toggle('active', active);
+    });
+  }
+
+  document.addEventListener('astro:page-load', setupNavbar);
+  setupNavbar();
+</script>
+
+<style>
+  .site-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    background: transparent;
+    border-bottom: 1px solid transparent;
+    transition: background-color 0.22s ease, border-color 0.22s ease, backdrop-filter 0.22s ease;
+  }
+
+  .site-header.scrolled {
+    background: var(--bg-canvas-fade);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px dashed var(--border-soft);
+  }
+
+  .header-inner {
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .header-nav {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .nav-link {
+    position: relative;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 400;
+    color: var(--ink-muted);
+    padding: 2px 0;
+    transition: color 0.16s ease;
+  }
+
+  .nav-link:hover {
+    color: var(--ink-strong);
+  }
+
+  .nav-link.active {
+    color: var(--accent);
+  }
+
+  .nav-link.active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -2px;
+    height: 1.5px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .nav-lang {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    letter-spacing: 0.03em;
+  }
+
+  .nav-sep {
+    color: var(--border-pencil);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    user-select: none;
+  }
+
+  .clock-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 2px;
+    background: transparent;
+    border: none;
+    color: var(--ink-muted);
+    cursor: pointer;
+    transition: color 0.18s ease, transform 0.18s ease;
+  }
+
+  .clock-toggle:hover {
+    color: var(--accent);
+    transform: translateY(-1px);
+  }
+
+  .clock-svg .plunger-left,
+  .clock-svg .stem-left,
+  .clock-svg .plunger-right,
+  .clock-svg .stem-right {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.18s ease;
+  }
+
+  .clock-toggle[data-mode='light'] .plunger-left,
+  .clock-toggle[data-mode='light'] .stem-left {
+    transform: translateY(1.8px);
+    stroke: var(--accent);
+  }
+
+  .clock-toggle[data-mode='dark'] .plunger-right,
+  .clock-toggle[data-mode='dark'] .stem-right {
+    transform: translateY(1.8px);
+    stroke: var(--accent);
+  }
+
+  @media (max-width: 640px) {
+    .header-inner {
+      height: 54px;
+    }
+
+    .header-nav {
+      gap: 14px;
+    }
+
+    .nav-sep {
+      display: none;
+    }
+  }
+</style>

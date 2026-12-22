@@ -9,201 +9,201 @@ interface Props {
 const { lang = defaultLang } = Astro.props;
 const prefix = getLangPrefix(lang);
 
-const allPosts = await getCollection('blog');
-const recentPosts = allPosts
+const posts = await getCollection('blog');
+const recentPosts = posts
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
-  .slice(0, 4);
-
-const categoryIcons: Record<string, string> = {
-  '物理笔记': '♜',
-  '国际象棋': '♞',
-  '随笔': '♝',
-};
+  .slice(0, 6);
 
 const categoryLabels: Record<string, string> = {
-  '物理笔记': t(lang, 'blog.category.physics'),
-  '国际象棋': t(lang, 'blog.category.chess'),
+  '物理': t(lang, 'blog.category.physics'),
+  '量化': t(lang, 'blog.category.quant'),
+  '音乐': t(lang, 'blog.category.music'),
   '随笔': t(lang, 'blog.category.essay'),
+};
+
+const stageLabels: Record<string, string> = {
+  seedling: t(lang, 'stage.seedling'),
+  budding: t(lang, 'stage.budding'),
+  evergreen: t(lang, 'stage.evergreen'),
 };
 ---
 
-<section id="blog">
-  <div class="container animate-on-scroll">
-    <h2>{t(lang, 'blog.section.title')}</h2>
-    <div class="chessboard-divider" role="separator"></div>
+<section class="scoresheet-section">
+  <div class="container">
+    <div class="section-head">
+      <div class="head-left">
+        <h2 class="section-title">{t(lang, 'blog.section.title')}</h2>
+        <span class="section-en">{t(lang, 'blog.section.en')}</span>
+      </div>
+      <a href={`${prefix}/blog`} class="view-all">{t(lang, 'blog.view.all')}</a>
+    </div>
 
-    <div class="blog-grid">
-      {recentPosts.map((post, index) => {
-        const displayTitle = lang === 'en' && post.data.title_en
-          ? post.data.title_en
-          : post.data.title;
+    <!-- Borderless scoresheet rows inked directly onto the graph paper -->
+    <div class="scoresheet-list">
+      {recentPosts.map((post, idx) => {
+        const num = String(idx + 1).padStart(2, '0');
+        const displayTitle = lang === 'en' ? post.data.title_en || post.data.title : post.data.title;
+        const displayDesc = lang === 'en' ? post.data.description_en || post.data.description : post.data.description;
+        const catLabel = categoryLabels[post.data.category] || post.data.category;
+        const stageKey = post.data.stage || 'budding';
         return (
-          <a href={`${prefix}/blog/${post.id}`} class="blog-card animate-knight" style={`--stagger: ${index}`}>
-            <div class="card-content">
-              <h3>{displayTitle}</h3>
-              <div class="meta">
-                <span class="date">{post.data.date.toISOString().split('T')[0]}</span>
-                <span class="separator">·</span>
-                <span class="icon">{categoryIcons[post.data.category] || '♟'}</span>
-                <span class="category">{categoryLabels[post.data.category] || post.data.category}</span>
+          <a href={`${prefix}/blog/${post.id}`} class="score-row">
+            <span class="move-num">{num}.</span>
+            <div class="row-body">
+              <div class="row-top">
+                <h3 class="row-title" transition:name={`post-title-${post.id}`}>{displayTitle}</h3>
+                <span class="stage-note" data-stage={stageKey}>{stageLabels[stageKey]}</span>
               </div>
+              <p class="row-desc">{displayDesc}</p>
+            </div>
+            <div class="row-aside">
+              <span class="row-cat">{catLabel}</span>
+              <time datetime={post.data.date.toISOString()}>
+                {post.data.date.toISOString().split('T')[0]}
+              </time>
             </div>
           </a>
         );
       })}
     </div>
-
-    <div class="view-all">
-      <a href={`${prefix}/blog`}>{t(lang, 'blog.view.all')}</a>
-    </div>
   </div>
 </section>
 
 <style>
-  #blog {
-    padding: var(--space-2xl) var(--space-lg);
-    background-color: var(--color-bg-white);
+  .scoresheet-section {
+    padding: 12px 0 32px;
   }
 
-  .container {
-    max-width: 1200px;
-    margin: 0 auto;
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
   }
 
-  h2 {
-    font-family: var(--font-title);
-    font-weight: 900;
-    font-size: clamp(1.5rem, 4vw, 2rem);
-    color: var(--color-text-primary);
-    margin-bottom: var(--space-md);
-    text-transform: uppercase;
+  .head-left {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
   }
 
-  .blog-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0; /* Seamless checkerboard */
-    border: 1px solid var(--color-border);
+  .section-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--ink-strong);
   }
 
-  .blog-card {
-    display: block;
-    padding: var(--space-lg);
-    text-decoration: none;
-    transition: all 0.3s ease;
-    border: 1px solid var(--color-border);
+  .section-en {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--ink-subtle);
   }
 
-  .card-content {
+  .view-all {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .view-all:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .scoresheet-list {
     display: flex;
     flex-direction: column;
-    height: 100%;
-    justify-content: center;
+    border-top: 1.5px dashed var(--border-pencil);
+    border-bottom: 1.5px dashed var(--border-pencil);
   }
 
-  h3 {
-    font-family: var(--font-title);
+  .score-row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 16px;
+    padding: 18px 8px;
+    border-bottom: 1px dashed var(--border-soft);
+    transition: background-color 0.16s ease, padding-left 0.16s ease;
+  }
+
+  .score-row:last-child {
+    border-bottom: none;
+  }
+
+  .score-row:hover {
+    background: var(--accent-soft);
+    padding-left: 14px;
+  }
+
+  .move-num {
+    font-family: var(--font-mono);
+    font-size: 13px;
     font-weight: 700;
-    font-size: 1.1rem;
-    margin-bottom: var(--space-sm);
-    color: inherit;
+    color: var(--accent);
   }
 
-  .meta {
-    font-family: var(--font-code);
-    font-size: 0.85rem;
-    color: inherit;
-    opacity: 0.8;
+  .row-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
   }
 
-  .separator {
-    margin: 0 var(--space-xs);
+  .row-top {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
-  /* Desktop/Tablet Checkerboard Logic (2 columns) */
-  @media (min-width: 768px) {
-    .blog-card:nth-child(4n+1),
-    .blog-card:nth-child(4n+4) {
-      background-color: var(--color-bg-white);
-      color: var(--color-text-primary);
+  .row-title {
+    font-family: var(--font-display);
+    font-size: 21px;
+    line-height: 1.4;
+    font-weight: 400;
+    color: var(--ink-strong);
+  }
+
+  .score-row:hover .row-title {
+    color: var(--accent);
+  }
+
+  .row-desc {
+    font-size: 14.5px;
+    line-height: 1.68;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+
+  .row-aside {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-subtle);
+    white-space: nowrap;
+  }
+
+  .row-cat {
+    color: var(--ink-muted);
+  }
+
+  @media (max-width: 720px) {
+    .score-row {
+      grid-template-columns: 30px minmax(0, 1fr);
+      gap: 10px;
+      padding: 16px 4px;
     }
 
-    .blog-card:nth-child(4n+2),
-    .blog-card:nth-child(4n+3) {
-      background-color: var(--color-section-dark-bg);
-      color: var(--color-section-dark-text);
-    }
-  }
-
-  /* Mobile Logic (1 column) */
-  @media (max-width: 767px) {
-    .blog-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .blog-card:nth-child(odd) {
-      background-color: var(--color-bg-white);
-      color: var(--color-text-primary);
-    }
-
-    .blog-card:nth-child(even) {
-      background-color: var(--color-section-dark-bg);
-      color: var(--color-section-dark-text);
-    }
-  }
-
-  /* Hover: Invert colors */
-
-  @media (min-width: 768px) {
-    /* White cards become Black */
-    .blog-card:nth-child(4n+1):hover,
-    .blog-card:nth-child(4n+4):hover {
-      background-color: var(--color-section-dark-bg);
-      color: var(--color-section-dark-text);
-    }
-
-    /* Black cards become White */
-    .blog-card:nth-child(4n+2):hover,
-    .blog-card:nth-child(4n+3):hover {
-      background-color: var(--color-bg-white);
-      color: var(--color-text-primary);
-    }
-  }
-
-  @media (max-width: 767px) {
-    .blog-card:nth-child(odd):hover {
-      background-color: var(--color-section-dark-bg);
-      color: var(--color-section-dark-text);
-    }
-
-    .blog-card:nth-child(even):hover {
-      background-color: var(--color-bg-white);
-      color: var(--color-text-primary);
-    }
-  }
-
-  /* View All Link */
-  .view-all {
-    text-align: center;
-    margin-top: var(--space-lg);
-  }
-
-  .view-all a {
-    font-family: var(--font-title);
-    font-weight: 700;
-    color: var(--color-text-primary);
-    text-decoration: none;
-    font-size: 1rem;
-  }
-
-  .view-all a:hover {
-    text-decoration: underline;
-  }
-
-  /* Responsive Padding */
-  @media (max-width: 768px) {
-    #blog {
-      padding: var(--space-xl) var(--space-md);
+    .row-aside {
+      grid-column: 2;
+      margin-top: 2px;
     }
   }
 </style>

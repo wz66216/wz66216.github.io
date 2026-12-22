@@ -1,0 +1,519 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { t, type Lang, defaultLang, getLangPrefix } from '../i18n/utils';
+import CategoryIcon from './CategoryIcon.astro';
+import TableOfContents from './TableOfContents.astro';
+import GiscusComments from './GiscusComments.astro';
+
+interface Heading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  post: CollectionEntry<'blog'>;
+  prev: CollectionEntry<'blog'> | null;
+  next: CollectionEntry<'blog'> | null;
+  siblings?: CollectionEntry<'blog'>[];
+  headings: Heading[];
+  lang?: Lang;
+}
+
+const { post, prev, next, siblings = [], headings, lang = defaultLang } = Astro.props;
+const prefix = getLangPrefix(lang);
+
+const displayTitle = lang === 'en' ? post.data.title_en || post.data.title : post.data.title;
+const displayDesc = lang === 'en' ? post.data.description_en || post.data.description : post.data.description;
+const stageKey = post.data.stage || 'budding';
+
+const categoryLabels: Record<string, string> = {
+  '物理': t(lang, 'blog.category.physics'),
+  '量化': t(lang, 'blog.category.quant'),
+  '音乐': t(lang, 'blog.category.music'),
+  '随笔': t(lang, 'blog.category.essay'),
+};
+
+const stageLabels: Record<string, string> = {
+  seedling: t(lang, 'stage.seedling'),
+  budding: t(lang, 'stage.budding'),
+  evergreen: t(lang, 'stage.evergreen'),
+};
+
+const catLabel = categoryLabels[post.data.category] || post.data.category;
+
+const wordEstimate = Math.max(1, Math.ceil((post.body || '').replace(/\s+/g, '').length / 320));
+const readingTimeText = lang === 'en' ? `${wordEstimate} min read` : `约 ${wordEstimate} 分钟`;
+
+const prevTitle = prev ? (lang === 'en' ? prev.data.title_en || prev.data.title : prev.data.title) : '';
+const nextTitle = next ? (lang === 'en' ? next.data.title_en || next.data.title : next.data.title) : '';
+---
+
+<!-- Ultra-slim pencil-hatched reading progress bar -->
+<div class="read-progress-track" aria-hidden="true">
+  <div class="read-progress-fill" id="read-progress-fill"></div>
+</div>
+
+<article class="post-page">
+  <div class="container post-shell">
+    <TableOfContents headings={headings} lang={lang} />
+
+    <div class="post-column">
+      <!-- Thin elevated manuscript sheet for long-form reading & equations -->
+      <div class="article-sheet post-sheet">
+        <div class="tape-strip" aria-hidden="true"></div>
+
+        <!-- Sibling Crumbs Bar -->
+        <nav class="sibling-crumbs" aria-label="Breadcrumb">
+          <a href={`${prefix}/`} class="crumb-link">{t(lang, 'nav.home')}</a>
+          <span class="crumb-sep">/</span>
+          <a href={`${prefix}/blog`} class="crumb-link">{t(lang, 'nav.blog')}</a>
+          <span class="crumb-sep">/</span>
+
+          <div class="crumb-dropdown" id="sibling-crumb-dropdown">
+            <button
+              type="button"
+              class="crumb-trigger"
+              id="sibling-crumb-btn"
+              aria-expanded="false"
+              aria-haspopup="menu"
+            >
+              <CategoryIcon category={post.data.category} size={14} />
+              <span>{catLabel}</span>
+              <span class="crumb-caret" aria-hidden="true">▾</span>
+            </button>
+
+            <div class="crumb-menu paper-slip" id="sibling-crumb-menu" role="menu" hidden>
+              <a
+                href={`${prefix}/blog?category=${encodeURIComponent(post.data.category)}`}
+                class="crumb-menu-all"
+                role="menuitem"
+              >
+                {catLabel} ({siblings.length || 1}) →
+              </a>
+              <div class="crumb-menu-list">
+                {(siblings.length > 0 ? siblings : [post]).map((sib) => {
+                  const sibTitle = lang === 'en' ? sib.data.title_en || sib.data.title : sib.data.title;
+                  const isCurrent = sib.id === post.id;
+                  return (
+                    <a
+                      href={`${prefix}/blog/${sib.id}`}
+                      class={`crumb-menu-item ${isCurrent ? 'current' : ''}`}
+                      role="menuitem"
+                      aria-current={isCurrent ? 'page' : undefined}
+                    >
+                      <span class="crumb-dot">{isCurrent ? '●' : '○'}</span>
+                      <span>{sibTitle}</span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <span class="post-read-pct" id="post-read-pct" data-start={t(lang, 'blog.eval.start')} data-done={t(lang, 'blog.eval.done')}>
+            0%
+          </span>
+        </nav>
+
+        <header class="post-header">
+          <h1 class="post-title" transition:name={`post-title-${post.id}`}>
+            {displayTitle}
+          </h1>
+
+          <p class="post-desc">{displayDesc}</p>
+
+          <div class="post-meta">
+            <time datetime={post.data.date.toISOString()}>
+              {post.data.date.toISOString().split('T')[0]}
+            </time>
+            <span>·</span>
+            <span>{readingTimeText}</span>
+            <span>·</span>
+            <span class="stage-note" data-stage={stageKey}>{stageLabels[stageKey]}</span>
+          </div>
+        </header>
+
+        <hr class="divider post-divider" />
+
+        <div class="prose post-body">
+          <slot />
+        </div>
+
+        <footer class="sheet-footer">
+          <a href={`${prefix}/blog`} class="back-link">{t(lang, 'blog.back')}</a>
+        </footer>
+      </div>
+
+      {(prev || next) && (
+        <nav class="post-nav" aria-label="Post navigation">
+          {prev ? (
+            <a href={`${prefix}/blog/${prev.id}`} class="nav-item">
+              <span class="nav-label">{t(lang, 'blog.prev')}</span>
+              <span class="nav-title">{prevTitle}</span>
+            </a>
+          ) : (
+            <div aria-hidden="true" />
+          )}
+
+          {next ? (
+            <a href={`${prefix}/blog/${next.id}`} class="nav-item nav-item-right">
+              <span class="nav-label">{t(lang, 'blog.next')}</span>
+              <span class="nav-title">{nextTitle}</span>
+            </a>
+          ) : (
+            <div aria-hidden="true" />
+          )}
+        </nav>
+      )}
+
+      <GiscusComments lang={lang} />
+    </div>
+
+    <!-- Reserved right graph-paper margin rail for Tufte desktop sidenotes -->
+    <div class="sidenote-rail" aria-hidden="true"></div>
+  </div>
+</article>
+
+<script>
+  function initBlogPostView() {
+    const btn = document.getElementById('sibling-crumb-btn');
+    const menu = document.getElementById('sibling-crumb-menu');
+    if (btn && menu && btn.dataset.bound !== '1') {
+      btn.dataset.bound = '1';
+      const setOpen = (open: boolean) => {
+        menu.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setOpen(menu.hidden);
+      });
+      document.addEventListener('click', (e) => {
+        const target = e.target as Node | null;
+        if (target && !btn.contains(target) && !menu.contains(target)) {
+          setOpen(false);
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') setOpen(false);
+      });
+    }
+
+    function updateProgress() {
+      const fill = document.getElementById('read-progress-fill');
+      const pctEl = document.getElementById('post-read-pct');
+      if (!fill) return;
+      const doc = document.documentElement;
+      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      const pct = Math.round(ratio * 100);
+      fill.style.width = `${(ratio * 100).toFixed(2)}%`;
+      if (pctEl) {
+        pctEl.textContent = pct >= 98 ? (pctEl.dataset.done || '100%') : `${pct}%`;
+      }
+    }
+
+    if (document.body.dataset.readProgressBound !== '1') {
+      document.body.dataset.readProgressBound = '1';
+      window.addEventListener('scroll', updateProgress, { passive: true });
+      window.addEventListener('resize', updateProgress, { passive: true });
+    }
+    updateProgress();
+  }
+
+  document.addEventListener('astro:page-load', initBlogPostView);
+  if (document.readyState !== 'loading') initBlogPostView();
+</script>
+
+<style>
+  .read-progress-track {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    z-index: 110;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .read-progress-fill {
+    width: 0%;
+    height: 100%;
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--accent) 0 5px,
+      var(--accent-line) 5px 7px
+    );
+    transition: width 0.08s linear;
+  }
+
+  .post-page {
+    padding: 14px 0 40px;
+  }
+
+  .post-shell {
+    max-width: 1240px;
+    display: grid;
+    grid-template-columns: 196px minmax(0, 740px) 225px;
+    gap: 32px;
+    align-items: start;
+  }
+
+  .post-column {
+    min-width: 0;
+  }
+
+  .post-sheet {
+    padding: 36px 42px 36px;
+    overflow: visible;
+  }
+
+  /* Sibling Crumbs */
+  .sibling-crumbs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-subtle);
+    margin-bottom: 24px;
+  }
+
+  .crumb-link:hover {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .crumb-sep {
+    opacity: 0.45;
+  }
+
+  .crumb-dropdown {
+    position: relative;
+    display: inline-block;
+  }
+
+  .crumb-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    background: transparent;
+    border: none;
+    border-bottom: 1px dashed var(--accent-line);
+    cursor: pointer;
+    transition: border-color 0.16s ease;
+  }
+
+  .crumb-trigger:hover {
+    border-bottom-color: var(--accent);
+  }
+
+  .crumb-caret {
+    font-size: 10px;
+  }
+
+  .crumb-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    min-width: 250px;
+    max-width: 330px;
+    padding: 8px;
+    z-index: 40;
+  }
+
+  .crumb-menu[hidden] {
+    display: none;
+  }
+
+  .crumb-menu-all {
+    display: block;
+    padding: 6px 8px 8px;
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+    border-bottom: 1px dashed var(--border-soft);
+  }
+
+  .crumb-menu-all:hover {
+    text-decoration: underline;
+  }
+
+  .crumb-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .crumb-menu-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 8px;
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    color: var(--ink);
+    border-radius: 4px;
+  }
+
+  .crumb-menu-item:hover {
+    background: var(--accent-soft);
+    color: var(--ink-strong);
+  }
+
+  .crumb-menu-item.current {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .crumb-dot {
+    font-size: 9px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .post-read-pct {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-subtle);
+  }
+
+  /* Post Header */
+  .post-header {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .post-title {
+    font-family: var(--font-display);
+    font-size: clamp(30px, 3.8vw, 40px);
+    line-height: 1.32;
+    font-weight: 400;
+    color: var(--ink-strong);
+  }
+
+  .post-desc {
+    font-size: 15.5px;
+    line-height: 1.75;
+    color: var(--ink-muted);
+  }
+
+  .post-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-subtle);
+  }
+
+  .post-divider {
+    margin: 24px 0 28px;
+  }
+
+  .sheet-footer {
+    margin-top: 34px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--border-soft);
+  }
+
+  .back-link {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .back-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* Borderless Prev / Next Navigation */
+  .post-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    margin-top: 28px;
+    padding: 18px 0;
+    border-top: 1px dashed var(--border-pencil);
+    border-bottom: 1px dashed var(--border-pencil);
+  }
+
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .nav-item-right {
+    text-align: right;
+    align-items: flex-end;
+  }
+
+  .nav-label {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-subtle);
+  }
+
+  .nav-title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    line-height: 1.4;
+    font-weight: 400;
+    color: var(--ink-strong);
+    transition: color 0.16s ease;
+  }
+
+  .nav-item:hover .nav-title {
+    color: var(--accent);
+  }
+
+  @media (max-width: 1259px) {
+    .post-shell {
+      max-width: 1000px;
+      grid-template-columns: 196px minmax(0, 1fr);
+    }
+
+    .sidenote-rail {
+      display: none;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .post-shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .post-sheet {
+      padding: 24px 18px 26px;
+    }
+
+    .post-nav {
+      grid-template-columns: 1fr;
+    }
+
+    .nav-item-right {
+      text-align: left;
+      align-items: flex-start;
+    }
+  }
+</style>

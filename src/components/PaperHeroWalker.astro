@@ -1,0 +1,833 @@
+---
+// 2D Paper Hero Platformer & Life-Action Engine (25-frame Retina WebP Sprite Sheets)
+// Explores real page dashed dividers & photo ledges, skips prose center on reading pages,
+// supports click-to-act, drag-and-drop gravity landing, real fading ink doodles, and Quiet Corner mode.
+---
+
+<!-- Layer for real fading blue-black ink doodles sketched onto the graph paper -->
+<div id="buddy-doodle-layer" class="buddy-doodle-layer" aria-hidden="true"></div>
+
+<!-- 2D Viewport Stage for the Paper Hero -->
+<div class="paper-hero-stage" aria-hidden="true">
+  <div
+    id="paper-hero-walker"
+    class="paper-hero-walker"
+    title="单击互动 · 长按拎起放上虚线 · 双击回角落安静看书"
+  >
+    <span id="paper-hero-bubble" class="hero-bubble" hidden></span>
+    <div id="paper-hero-sprite" class="paper-hero-sprite"></div>
+  </div>
+</div>
+
+<script>
+  const SHEETS = {
+    walk: { url: '/images/hero/sheets/walk.webp', frames: 8 },
+    jump: { url: '/images/hero/sheets/jump.webp', frames: 4 },
+    coffee: { url: '/images/hero/sheets/coffee.webp', frames: 4 },
+    nap: { url: '/images/hero/sheets/nap.webp', frames: 4 },
+    extras: { url: '/images/hero/sheets/extras.webp', frames: 5 }, // 0:idle, 1:sit, 2:read, 3:stretch, 4:think/pen
+  } as const;
+
+  type SheetName = keyof typeof SHEETS;
+  type BuddyState =
+    | 'WALK'
+    | 'IDLE'
+    | 'JUMP_PREP'
+    | 'JUMP_AIR'
+    | 'LAND'
+    | 'SIT_READ'
+    | 'COFFEE'
+    | 'DOODLE'
+    | 'NAP'
+    | 'STRETCH'
+    | 'THINK'
+    | 'DRAGGED';
+
+  interface Platform {
+    id: string;
+    el: Element | null;
+    edge: 'top' | 'bottom' | 'floor';
+    left: number;
+    right: number;
+    y: number;
+    isFloor: boolean;
+    isPerch?: boolean;
+  }
+
+  const GRAVITY = 1480; // px/s^2
+  const CELL_W = 84;
+  const CELL_H = 124;
+
+  const READ_BUBBLES = ['ψ(x)', 'δS = 0', '∫ dx', '♪', '…'];
+  const COFFEE_BUBBLES = ['♨', 'ah~', '☕'];
+  const THINK_BUBBLES = ['hmm…', 'ħ', '∑', '?!'];
+  const NAP_BUBBLES = ['zZz', 'zZ…'];
+
+  // Real blue-black hand-drawn SVG doodles left briefly on the graph paper
+  const INK_DOODLES = [
+    `<svg width="44" height="24" viewBox="0 0 44 24" fill="none"><path d="M5 17 C9 6, 12 20, 16 8 M11 5 v15 M22 14 h16 M27 9 l6 5 -6 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    `<svg width="56" height="24" viewBox="0 0 56 24" fill="none"><path d="M7 16 C4 11, 10 6, 13 9 C15 12, 11 19, 8 17 M20 10 C17 10, 17 14, 21 15 C24 16, 22 19, 18 18 M29 12 h7 M29 16 h7 M42 13 C42 8, 49 8, 49 13 C49 18, 42 18, 42 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+    `<svg width="34" height="26" viewBox="0 0 34 26" fill="none"><path d="M8 20 C7 12, 10 8, 11 5 L15 10 C17 9, 19 9, 21 10 L25 5 C26 8, 28 12, 27 20 C24 23, 11 23, 8 20 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="15" r="1.1" fill="currentColor"/><circle cx="21" cy="15" r="1.1" fill="currentColor"/><path d="M16 17.5 q1.5 1.5 3 0" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    `<svg width="40" height="26" viewBox="0 0 40 26" fill="none"><path d="M14 22 C18 22, 18 4, 23 4 C25 4, 26 6, 25 7 M14 22 C12 22, 11 20, 12 19 M28 14 c3 -4 6 4 9 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  ];
+
+  function rand(min: number, max: number): number {
+    return min + Math.random() * (max - min);
+  }
+
+  function pick<T>(arr: readonly T[]): T {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function initPaperHeroEngine() {
+    const walker = document.getElementById('paper-hero-walker');
+    const sprite = document.getElementById('paper-hero-sprite');
+    const bubble = document.getElementById('paper-hero-bubble');
+    if (!walker || !sprite || walker.dataset.bound === '1') return;
+    walker.dataset.bound = '1';
+
+    // Preload all 5 WebP sprite strips
+    Object.values(SHEETS).forEach((s) => {
+      const im = new Image();
+      im.src = s.url;
+    });
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let quietMode = localStorage.getItem('buddy-quiet') === 'on' || reduced;
+
+    // Platform scanner: finds real visible dashed lines & paper ledges without ever intruding on prose text
+    function scanPlatforms(): Platform[] {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const list: Platform[] = [
+        {
+          id: 'floor',
+          el: null,
+          edge: 'floor',
+          left: 36,
+          right: Math.max(120, vw - 36),
+          y: vh,
+          isFloor: true,
+        },
+      ];
+
+      // On narrow mobile screens, stick cleanly to bottom floor + taped photo to keep UI uncluttered
+      const isNarrow = vw < 640;
+      const candidates: Array<{ sel: string; edge: 'top' | 'bottom'; perch?: boolean }> = isNarrow
+        ? [{ sel: '.taped-photo, .taped-portrait', edge: 'top', perch: true }]
+        : [
+            { sel: '.taped-photo, .taped-portrait', edge: 'top', perch: true },
+            { sel: '.dossier-block', edge: 'bottom' },
+            { sel: '.quarters-strip', edge: 'top' },
+            { sel: '.quarters-strip', edge: 'bottom' },
+            { sel: '.scoresheet-list', edge: 'top' },
+            { sel: '.article-sheet', edge: 'top', perch: true },
+            { sel: '.archive-controls', edge: 'bottom' },
+            { sel: '.site-footer .divider', edge: 'top' },
+          ];
+
+      candidates.forEach(({ sel, edge, perch }, idx) => {
+        document.querySelectorAll(sel).forEach((el, j) => {
+          const r = el.getBoundingClientRect();
+          if (r.width < 110 || r.height < 1) return;
+          const py = edge === 'top' ? r.top : r.bottom;
+          // Keep platforms comfortably inside visible viewport (below header, above floor)
+          if (py < 126 || py > vh - 58) return;
+          const pad = perch ? 26 : 18;
+          const left = Math.max(36, r.left + pad);
+          const right = Math.min(vw - 36, r.right - pad);
+          if (right - left < 60) return;
+          list.push({
+            id: `${sel}-${edge}-${idx}-${j}`,
+            el,
+            edge,
+            left,
+            right,
+            y: py,
+            isFloor: false,
+            isPerch: perch,
+          });
+        });
+      });
+
+      return list;
+    }
+
+    function resolvePlatformRect(p: Platform | null): Platform | null {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (!p || p.isFloor) {
+        return {
+          id: 'floor',
+          el: null,
+          edge: 'floor',
+          left: 36,
+          right: Math.max(120, vw - 36),
+          y: vh,
+          isFloor: true,
+        };
+      }
+      if (!p.el || !document.body.contains(p.el)) return null;
+      const r = p.el.getBoundingClientRect();
+      const py = p.edge === 'top' ? r.top : r.bottom;
+      if (py < 92 || py > vh - 10) return null;
+      const pad = p.isPerch ? 26 : 18;
+      return {
+        ...p,
+        left: Math.max(36, r.left + pad),
+        right: Math.min(vw - 36, r.right - pad),
+        y: py,
+      };
+    }
+
+    // Visual sprite setter
+    let activeSheet: SheetName | null = null;
+    let activeFrame = -1;
+    function setVisual(sheet: SheetName, frameIdx: number) {
+      const meta = SHEETS[sheet];
+      const clamped = ((frameIdx % meta.frames) + meta.frames) % meta.frames;
+      if (activeSheet !== sheet) {
+        activeSheet = sheet;
+        sprite!.style.backgroundImage = `url("${meta.url}")`;
+        sprite!.style.backgroundSize = `${meta.frames * CELL_W}px ${CELL_H}px`;
+      }
+      if (activeFrame !== clamped) {
+        activeFrame = clamped;
+        sprite!.style.backgroundPosition = `${-clamped * CELL_W}px 0px`;
+      }
+    }
+
+    let bubbleTimeout: number | null = null;
+    function showBubble(text: string, ms = 2300) {
+      if (!bubble) return;
+      bubble.textContent = text;
+      bubble.hidden = false;
+      if (bubbleTimeout !== null) window.clearTimeout(bubbleTimeout);
+      bubbleTimeout = window.setTimeout(() => {
+        if (bubble) bubble.hidden = true;
+      }, ms);
+    }
+
+    function spawnInkDoodle(screenX: number, screenY: number, dir: number) {
+      const layer = document.getElementById('buddy-doodle-layer');
+      if (!layer) return;
+      const el = document.createElement('div');
+      el.className = 'paper-ink-doodle';
+      el.innerHTML = pick(INK_DOODLES);
+      const docX = screenX + window.scrollX + dir * 24 - 18;
+      const docY = screenY + window.scrollY - 26;
+      el.style.left = `${Math.round(docX)}px`;
+      el.style.top = `${Math.round(docY)}px`;
+      layer.appendChild(el);
+      window.setTimeout(() => el.classList.add('fading'), 4800);
+      window.setTimeout(() => el.remove(), 6200);
+    }
+
+    // Physics & AI State
+    let platforms = scanPlatforms();
+    let currentPlat: Platform = platforms[0];
+    let x = Math.min(currentPlat.right - 20, Math.max(currentPlat.left + 20, window.innerWidth * 0.14));
+    let y = currentPlat.y;
+    let vx = 0;
+    let vy = 0;
+    let facing = 1;
+    let state: BuddyState = quietMode ? 'SIT_READ' : 'WALK';
+    let stateStart = performance.now();
+    let stateEnd = stateStart + 3500;
+    let walkTargetX = x + 220;
+    let walkSpeed = 76;
+    let animClock = 0;
+    let pendingJump: { vx: number; vy: number; targetId: string } | null = null;
+    let doodleSpawned = false;
+    let squashX = 1;
+    let squashY = 1;
+
+    // Gentle cursor proximity tracking
+    let cursorX = -9999;
+    let cursorY = -9999;
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        cursorX = e.clientX;
+        cursorY = e.clientY;
+      },
+      { passive: true }
+    );
+
+    function startWalk(now: number, explicitTarget?: number) {
+      state = 'WALK';
+      stateStart = now;
+      animClock = 0;
+      const span = currentPlat.right - currentPlat.left;
+      if (typeof explicitTarget === 'number') {
+        walkTargetX = Math.min(currentPlat.right, Math.max(currentPlat.left, explicitTarget));
+      } else {
+        let cand = rand(currentPlat.left, currentPlat.right);
+        for (let i = 0; i < 4 && Math.abs(cand - x) < Math.min(130, span * 0.45); i++) {
+          cand = rand(currentPlat.left, currentPlat.right);
+        }
+        walkTargetX = cand;
+      }
+      facing = walkTargetX >= x ? 1 : -1;
+      walkSpeed = rand(66, 92);
+      stateEnd = now + rand(4000, 9500);
+    }
+
+    function planJumpTo(target: Platform, now: number): boolean {
+      const tx = rand(
+        Math.min(target.right, target.left + 20),
+        Math.max(target.left, target.right - 20)
+      );
+      const dx = tx - x;
+      const dy = target.y - y; // negative = jumping UP, positive = jumping DOWN
+      if (Math.abs(dx) > 460 || dy < -330 || dy > 420) return false;
+
+      // Compute clean parabolic arc clearing higher endpoint by ~56px
+      const apexY = Math.min(y, target.y) - rand(52, 84);
+      const riseH = Math.max(24, y - apexY);
+      const fallH = Math.max(24, target.y - apexY);
+      const vy0 = -Math.sqrt(2 * GRAVITY * riseH);
+      const tUp = Math.abs(vy0) / GRAVITY;
+      const tDown = Math.sqrt((2 * fallH) / GRAVITY);
+      const totalT = Math.max(0.28, tUp + tDown);
+      const vx0 = dx / totalT;
+      if (Math.abs(vx0) > 440) return false;
+
+      facing = dx >= 0 ? 1 : -1;
+      pendingJump = { vx: vx0, vy: vy0, targetId: target.id };
+      state = 'JUMP_PREP';
+      stateStart = now;
+      stateEnd = now + 135;
+      setVisual('jump', 0);
+      return true;
+    }
+
+    function startAction(next: BuddyState, now: number) {
+      state = next;
+      stateStart = now;
+      animClock = 0;
+      doodleSpawned = false;
+      if (next === 'IDLE') {
+        setVisual('extras', 0);
+        stateEnd = now + rand(1100, 2200);
+      } else if (next === 'SIT_READ') {
+        setVisual('extras', 1);
+        stateEnd = now + (quietMode ? 99999999 : rand(5600, 9500));
+        if (!quietMode && Math.random() < 0.72) showBubble(pick(READ_BUBBLES), 2400);
+      } else if (next === 'COFFEE') {
+        setVisual('coffee', 0);
+        stateEnd = now + rand(4800, 7400);
+        if (Math.random() < 0.65) showBubble(pick(COFFEE_BUBBLES), 2200);
+      } else if (next === 'DOODLE') {
+        setVisual('extras', 4);
+        stateEnd = now + rand(3400, 4800);
+      } else if (next === 'NAP') {
+        setVisual('nap', 0);
+        stateEnd = now + rand(6400, 9800);
+      } else if (next === 'STRETCH') {
+        setVisual('extras', 3);
+        stateEnd = now + rand(1900, 2900);
+      } else if (next === 'THINK') {
+        setVisual('extras', 4);
+        stateEnd = now + rand(2600, 4400);
+        if (Math.random() < 0.6) showBubble(pick(THINK_BUBBLES), 2000);
+      } else if (next === 'LAND') {
+        setVisual('jump', 3);
+        squashX = 1.12;
+        squashY = 0.88;
+        stateEnd = now + 150;
+      }
+    }
+
+    function chooseNextBehavior(now: number) {
+      if (quietMode) {
+        if (!currentPlat.isFloor) {
+          const floor = scanPlatforms()[0];
+          if (planJumpTo(floor, now)) return;
+        }
+        if (Math.abs(x - 74) > 22) {
+          startWalk(now, 74);
+        } else {
+          facing = 1;
+          startAction('SIT_READ', now);
+        }
+        return;
+      }
+
+      platforms = scanPlatforms();
+      const otherPlats = platforms.filter((p) => p.id !== currentPlat.id);
+      const r = Math.random();
+
+      // 28% chance to leap onto another visible dashed line or taped photo ledge!
+      if (otherPlats.length > 0 && r < 0.28) {
+        const shuffled = [...otherPlats].sort(() => Math.random() - 0.5);
+        for (const cand of shuffled) {
+          if (planJumpTo(cand, now)) return;
+        }
+      }
+
+      // Otherwise choose an expressive life action or walk along current platform
+      const act = Math.random();
+      if (act < 0.24) {
+        startAction('SIT_READ', now);
+      } else if (act < 0.42) {
+        startAction('COFFEE', now);
+      } else if (act < 0.56) {
+        startAction('DOODLE', now);
+      } else if (act < 0.68) {
+        startAction('NAP', now);
+      } else if (act < 0.77) {
+        startAction('THINK', now);
+      } else if (act < 0.84) {
+        startAction('STRETCH', now);
+      } else {
+        startWalk(now);
+      }
+    }
+
+    // Quiet Mode toggle (double-click or Cmd+K)
+    function setQuietMode(next: boolean, announce = true) {
+      quietMode = next;
+      localStorage.setItem('buddy-quiet', next ? 'on' : 'off');
+      window.dispatchEvent(new CustomEvent('buddy-mode-changed', { detail: { quiet: next } }));
+      const now = performance.now();
+      if (next) {
+        if (announce) showBubble('回角落看书…', 1800);
+        chooseNextBehavior(now);
+      } else {
+        if (announce) showBubble('继续逛逛 ♪', 1600);
+        startAction('STRETCH', now);
+      }
+    }
+
+    const win = window as unknown as {
+      __toggleBuddyQuiet?: () => boolean;
+      __isBuddyQuiet?: () => boolean;
+      __playWoodClick?: (p?: number) => void;
+    };
+    win.__isBuddyQuiet = () => quietMode;
+    win.__toggleBuddyQuiet = () => {
+      setQuietMode(!quietMode, true);
+      return quietMode;
+    };
+
+    // Pointer Interaction: Click = fun hop/switch, Drag = pick up & drop with gravity, Double-click = Quiet Corner
+    let dragPointerId: number | null = null;
+    let downX = 0;
+    let downY = 0;
+    let downTime = 0;
+    let isDragging = false;
+    let lastDragX = 0;
+    let dragVx = 0;
+    let lastClickTime = 0;
+
+    walker.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      dragPointerId = e.pointerId;
+      walker.setPointerCapture(e.pointerId);
+      downX = lastDragX = e.clientX;
+      downY = e.clientY;
+      downTime = performance.now();
+      isDragging = false;
+      dragVx = 0;
+    });
+
+    walker.addEventListener('pointermove', (e) => {
+      if (dragPointerId !== e.pointerId) return;
+      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (!isDragging && dist > 6) {
+        isDragging = true;
+        state = 'DRAGGED';
+        setVisual('jump', 2);
+        walker.classList.add('dragging');
+      }
+      if (isDragging) {
+        dragVx = (e.clientX - lastDragX) * 28;
+        lastDragX = e.clientX;
+        if (Math.abs(dragVx) > 20) facing = dragVx >= 0 ? 1 : -1;
+        x = Math.min(window.innerWidth - 24, Math.max(24, e.clientX));
+        y = Math.min(window.innerHeight, Math.max(90, e.clientY + 46));
+      }
+    });
+
+    function finishPointer(e: PointerEvent) {
+      if (dragPointerId !== e.pointerId) return;
+      dragPointerId = null;
+      walker!.classList.remove('dragging');
+      const now = performance.now();
+
+      if (isDragging) {
+        isDragging = false;
+        platforms = scanPlatforms();
+        vx = Math.max(-260, Math.min(260, dragVx * 0.45));
+        vy = 20;
+        state = 'JUMP_AIR';
+        stateStart = now;
+        setVisual('jump', 2);
+        return;
+      }
+
+      // Detect double-click for Quiet Corner Mode
+      if (now - lastClickTime < 340) {
+        lastClickTime = 0;
+        setQuietMode(!quietMode, true);
+        return;
+      }
+      lastClickTime = now;
+
+      // Single click: cheerful hop or switch action
+      win.__playWoodClick?.(300);
+      if (quietMode) {
+        showBubble(pick(READ_BUBBLES), 1600);
+        return;
+      }
+      if (state === 'SIT_READ' || state === 'NAP' || state === 'COFFEE') {
+        startAction('STRETCH', now);
+        showBubble('!', 1200);
+      } else {
+        pendingJump = { vx: facing * rand(35, 95), vy: -440, targetId: '' };
+        state = 'JUMP_PREP';
+        stateStart = now;
+        stateEnd = now + 90;
+        setVisual('jump', 0);
+        showBubble('♪', 1400);
+      }
+    }
+
+    walker.addEventListener('pointerup', finishPointer);
+    walker.addEventListener('pointercancel', finishPointer);
+
+    // Re-sync platforms softly on route swap / resize
+    document.addEventListener('astro:page-load', () => {
+      platforms = scanPlatforms();
+      const resolved = resolvePlatformRect(currentPlat);
+      if (!resolved) {
+        currentPlat = platforms[0];
+        if (state !== 'DRAGGED') {
+          state = 'JUMP_AIR';
+          vx = 0;
+          vy = 40;
+        }
+      }
+    });
+
+    // Initial state kick
+    if (quietMode) {
+      x = 74;
+      y = window.innerHeight;
+      facing = 1;
+      startAction('SIT_READ', performance.now());
+    } else {
+      startWalk(performance.now());
+    }
+
+    let lastTs = performance.now();
+
+    function tick(now: number) {
+      if (!document.body.contains(walker)) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      animClock += dt;
+
+      // Ease squash-and-stretch back to 1
+      squashX += (1 - squashX) * Math.min(1, dt * 14);
+      squashY += (1 - squashY) * Math.min(1, dt * 14);
+
+      // Keep grounded platform synced with live scroll/resize
+      if (state !== 'JUMP_AIR' && state !== 'DRAGGED') {
+        const synced = resolvePlatformRect(currentPlat);
+        if (synced) {
+          currentPlat = synced;
+          y = currentPlat.y;
+          if (x < currentPlat.left - 8 || x > currentPlat.right + 8) {
+            // Platform moved or shrunk out from under feet -> step off naturally!
+            platforms = scanPlatforms();
+            state = 'JUMP_AIR';
+            vx = facing * 45;
+            vy = 0;
+          }
+        } else {
+          // Scrolled off-screen -> hop gracefully down to viewport floor
+          platforms = scanPlatforms();
+          currentPlat = platforms[0];
+          state = 'JUMP_AIR';
+          vx = facing * 30;
+          vy = 30;
+        }
+      }
+
+      if (state === 'WALK') {
+        const dx = walkTargetX - x;
+        const step = walkSpeed * dt;
+        if (Math.abs(dx) <= step + 2 || now >= stateEnd) {
+          x = Math.min(currentPlat.right, Math.max(currentPlat.left, Math.abs(dx) <= step + 2 ? walkTargetX : x));
+          if (quietMode) {
+            facing = 1;
+            startAction('SIT_READ', now);
+          } else {
+            startAction('IDLE', now);
+          }
+        } else {
+          x += Math.sign(dx) * step;
+          facing = dx >= 0 ? 1 : -1;
+          // Silky 8-frame walk cycle at ~10.5 fps
+          const f = Math.floor(animClock * 10.5) % 8;
+          setVisual('walk', f);
+        }
+      } else if (state === 'JUMP_PREP') {
+        setVisual('jump', 0);
+        squashX = 1.08;
+        squashY = 0.92;
+        if (now >= stateEnd && pendingJump) {
+          vx = pendingJump.vx;
+          vy = pendingJump.vy;
+          pendingJump = null;
+          platforms = scanPlatforms();
+          state = 'JUMP_AIR';
+          squashX = 0.9;
+          squashY = 1.12;
+          setVisual('jump', 1);
+        }
+      } else if (state === 'JUMP_AIR') {
+        const prevY = y;
+        vy += GRAVITY * dt;
+        x += vx * dt;
+        y += vy * dt;
+
+        // Soft viewport wall bounce
+        const vw = window.innerWidth;
+        if (x < 34) {
+          x = 34;
+          vx = Math.abs(vx) * 0.5;
+          facing = 1;
+        } else if (x > vw - 34) {
+          x = vw - 34;
+          vx = -Math.abs(vx) * 0.5;
+          facing = -1;
+        }
+
+        setVisual('jump', vy < 40 ? 1 : 2);
+
+        // Landing collision check while falling downward
+        if (vy > 0) {
+          let landed: Platform | null = null;
+          for (const p of platforms) {
+            if (x >= p.left - 8 && x <= p.right + 8 && prevY <= p.y + 8 && y >= p.y) {
+              if (!landed || p.y < landed.y) landed = p;
+            }
+          }
+          // Floor safety net
+          const vh = window.innerHeight;
+          if (!landed && y >= vh) {
+            landed = {
+              id: 'floor',
+              el: null,
+              edge: 'floor',
+              left: 36,
+              right: Math.max(120, vw - 36),
+              y: vh,
+              isFloor: true,
+            };
+          }
+          if (landed) {
+            currentPlat = landed;
+            y = landed.y;
+            vx = 0;
+            vy = 0;
+            startAction('LAND', now);
+          }
+        }
+      } else if (state === 'LAND') {
+        setVisual('jump', 3);
+        if (now >= stateEnd) {
+          if (quietMode) {
+            chooseNextBehavior(now);
+          } else if (currentPlat.isPerch && Math.random() < 0.72) {
+            // Perched on taped photo or paper top -> sit down & read or enjoy coffee!
+            startAction(Math.random() < 0.65 ? 'SIT_READ' : 'COFFEE', now);
+          } else {
+            startAction('IDLE', now);
+          }
+        }
+      } else if (state === 'IDLE') {
+        setVisual('extras', 0);
+        // Gentle glance toward nearby mouse cursor
+        const distCursor = Math.hypot(cursorX - x, cursorY - (y - 54));
+        if (distCursor < 160 && Math.abs(cursorX - x) > 18) {
+          facing = cursorX >= x ? 1 : -1;
+        }
+        if (now >= stateEnd) {
+          chooseNextBehavior(now);
+        }
+      } else if (state === 'SIT_READ') {
+        // Frame 1 (sit down) briefly, then frame 2 (absorbed reading)
+        setVisual('extras', animClock < 0.65 ? 1 : 2);
+        if (!quietMode && now >= stateEnd) {
+          startAction('STRETCH', now);
+        }
+      } else if (state === 'COFFEE') {
+        // Cycle cleanly across 4 coffee frames (blow -> sip -> happy warmth -> relaxed hold)
+        const seq = [0, 1, 2, 3, 0, 1, 2, 3];
+        const idx = seq[Math.floor(animClock / 0.85) % seq.length];
+        setVisual('coffee', idx);
+        if (now >= stateEnd) {
+          startAction('IDLE', now);
+        }
+      } else if (state === 'DOODLE') {
+        // Crouch -> sketch with pen -> spawn real fading blue-black ink doodle -> stand & admire
+        if (animClock < 0.55) {
+          setVisual('jump', 0);
+        } else if (animClock < 2.2) {
+          setVisual('extras', 4);
+          if (!doodleSpawned && animClock > 1.25) {
+            doodleSpawned = true;
+            spawnInkDoodle(x, y, facing);
+          }
+        } else {
+          setVisual('extras', 0);
+        }
+        if (now >= stateEnd) {
+          startWalk(now);
+        }
+      } else if (state === 'NAP') {
+        // 0: sleepy yawn -> 1: curl up -> 2: snooze (with zZz) -> 3: wake up rub eye
+        const total = (stateEnd - stateStart) / 1000;
+        if (animClock < 1.1) {
+          setVisual('nap', 0);
+        } else if (animClock < 2.1) {
+          setVisual('nap', 1);
+        } else if (animClock < Math.max(3.2, total - 1.1)) {
+          setVisual('nap', 2);
+          if (!doodleSpawned && animClock > 2.4) {
+            doodleSpawned = true;
+            showBubble(pick(NAP_BUBBLES), 2800);
+          }
+        } else {
+          setVisual('nap', 3);
+        }
+        if (now >= stateEnd) {
+          startAction('STRETCH', now);
+        }
+      } else if (state === 'STRETCH' || state === 'THINK') {
+        if (now >= stateEnd) {
+          if (Math.random() < 0.65) startWalk(now);
+          else chooseNextBehavior(now);
+        }
+      }
+
+      // Subtle living micro-motion (gentle sit sway / breathing)
+      let extraRot = 0;
+      if (state === 'DRAGGED') {
+        extraRot = Math.max(-14, Math.min(14, dragVx * 0.04));
+      } else if (state === 'SIT_READ' && animClock > 0.65) {
+        extraRot = Math.sin(animClock * 2.2) * 1.4;
+      }
+
+      // Position feet cleanly on (x, y)
+      const leftPx = x - CELL_W / 2;
+      const topPx = y - CELL_H;
+      walker!.style.transform = `translate3d(${leftPx.toFixed(1)}px, ${topPx.toFixed(1)}px, 0)`;
+      sprite!.style.transform = `scaleX(${facing * squashX}) scaleY(${squashY}) rotate(${extraRot.toFixed(2)}deg)`;
+
+      requestAnimationFrame(tick);
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  document.addEventListener('astro:page-load', initPaperHeroEngine);
+  if (document.readyState !== 'loading') initPaperHeroEngine();
+</script>
+
+<style>
+  .paper-hero-stage {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 90;
+    overflow: hidden;
+  }
+
+  .paper-hero-walker {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 84px;
+    height: 124px;
+    pointer-events: auto;
+    cursor: grab;
+    will-change: transform;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .paper-hero-walker.dragging {
+    cursor: grabbing;
+  }
+
+  .paper-hero-sprite {
+    width: 84px;
+    height: 124px;
+    background-repeat: no-repeat;
+    transform-origin: center bottom;
+    filter: drop-shadow(0 1px 1px rgba(29, 25, 20, 0.14));
+    transition: filter 0.3s ease;
+  }
+
+  :global([data-theme='dark']) .paper-hero-sprite {
+    filter: invert(0.88) hue-rotate(180deg) contrast(1.08) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  }
+
+  .hero-bubble {
+    position: absolute;
+    bottom: 112px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 2px 7px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    background: var(--bg-sheet);
+    border: 1px dashed var(--border-pencil);
+    border-radius: 5px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Real Fading Blue-Black Ink Doodles sketched onto the graph paper */
+  .buddy-doodle-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 0;
+    pointer-events: none;
+    z-index: 45;
+    overflow: visible;
+  }
+
+  :global(.paper-ink-doodle) {
+    position: absolute;
+    color: var(--accent);
+    opacity: 0.72;
+    pointer-events: none;
+    animation: doodleAppear 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: opacity 1.3s ease;
+  }
+
+  :global(.paper-ink-doodle.fading) {
+    opacity: 0;
+  }
+
+  @keyframes doodleAppear {
+    from {
+      opacity: 0;
+      transform: scale(0.84) translateY(3px);
+    }
+    to {
+      opacity: 0.72;
+      transform: scale(1) translateY(0);
+    }
+  }
+</style>
