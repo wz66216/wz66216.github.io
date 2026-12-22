@@ -1,11 +1,15 @@
 ---
-// 2D Paper Hero Platformer & Life-Action Engine (25-frame Retina WebP Sprite Sheets)
-// Explores real page dashed dividers & photo ledges, skips prose center on reading pages,
-// supports click-to-act, drag-and-drop gravity landing, real fading ink doodles, and Quiet Corner mode.
+// Paper Hero v2 — Inner Rhythm Brain + Multi-Hop BFS Platformer + 5 Environment Couplings
+// 25-frame Retina WebP Sprite Sheets: walks real page lines, climbs to taped photo & columns,
+// wobbles taped photo on landing, puffs pencil/chalk dust, adapts to 4 quarters & Chess Clock theme,
+// perturbs Hero field/pollen canvas, and celebrates article read completion.
 ---
 
-<!-- Layer for real fading blue-black ink doodles sketched onto the graph paper -->
+<!-- Layer for real fading blue-black ink doodles sketched onto the graph paper (document coords) -->
 <div id="buddy-doodle-layer" class="buddy-doodle-layer" aria-hidden="true"></div>
+
+<!-- Viewport FX layer for subtle landing dust specks & floating music notes -->
+<div id="buddy-fx-layer" class="buddy-fx-layer" aria-hidden="true"></div>
 
 <!-- 2D Viewport Stage for the Paper Hero -->
 <div class="paper-hero-stage" aria-hidden="true">
@@ -23,8 +27,12 @@
   const SHEETS = {
     walk: { url: '/images/hero/sheets/walk.webp', frames: 8 },
     jump: { url: '/images/hero/sheets/jump.webp', frames: 4 },
-    coffee: { url: '/images/hero/sheets/coffee.webp', frames: 4 },
-    nap: { url: '/images/hero/sheets/nap.webp', frames: 4 },
+    sitRead: { url: '/images/hero/sheets/sit_read.webp', frames: 4 },
+    doodle: { url: '/images/hero/sheets/doodle.webp', frames: 4 },
+    music: { url: '/images/hero/sheets/music.webp', frames: 4 },
+    idleLook: { url: '/images/hero/sheets/idle_look.webp', frames: 4 },
+    coffee: { url: '/images/hero/sheets/coffee.webp', frames: 8 },
+    nap: { url: '/images/hero/sheets/nap.webp', frames: 8 },
     extras: { url: '/images/hero/sheets/extras.webp', frames: 5 }, // 0:idle, 1:sit, 2:read, 3:stretch, 4:think/pen
   } as const;
 
@@ -35,41 +43,95 @@
     | 'JUMP_PREP'
     | 'JUMP_AIR'
     | 'LAND'
+    | 'STAIR_DRAW'
+    | 'STAIR_DESCEND'
     | 'SIT_READ'
     | 'COFFEE'
     | 'DOODLE'
     | 'NAP'
     | 'STRETCH'
     | 'THINK'
+    | 'MUSIC_VIBE'
     | 'DRAGGED';
+
+  interface ActiveStair {
+    svg: SVGSVGElement;
+    stepEls: SVGGElement[];
+    startX: number;
+    startY: number;
+    dir: number;
+    steps: number;
+    stepW: number;
+    stepH: number;
+    durationSec: number;
+    targetPlat: Platform;
+    erasedUpTo: number;
+  }
+
+  type ZoneKind = 'physics' | 'quant' | 'music' | 'essay' | 'photo' | 'article' | 'neutral';
 
   interface Platform {
     id: string;
     el: Element | null;
-    edge: 'top' | 'bottom' | 'floor';
+    edge: 'top' | 'bottom' | 'floor' | 'wall';
     left: number;
     right: number;
     y: number;
     isFloor: boolean;
     isPerch?: boolean;
+    isPhoto?: boolean;
+    isArticle?: boolean;
+    isWallStep?: boolean;
   }
 
-  const GRAVITY = 1480; // px/s^2
+  const GRAVITY = 1480;
   const CELL_W = 84;
   const CELL_H = 124;
 
-  const READ_BUBBLES = ['ψ(x)', 'δS = 0', '∫ dx', '♪', '…'];
-  const COFFEE_BUBBLES = ['♨', 'ah~', '☕'];
-  const THINK_BUBBLES = ['hmm…', 'ħ', '∑', '?!'];
-  const NAP_BUBBLES = ['zZz', 'zZ…'];
+  // Topic-specific blue-black hand-drawn SVG doodles sketched onto the graph paper
+  const DOODLES_BY_ZONE: Record<'physics' | 'quant' | 'music' | 'essay' | 'neutral', readonly string[]> = {
+    physics: [
+      // ψ(x) -> wave
+      `<svg width="48" height="24" viewBox="0 0 48 24" fill="none"><path d="M5 17 C9 6, 12 20, 16 8 M11 5 v15 M23 13 q4 -7 8 0 t8 0 t6 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+      // δS = 0
+      `<svg width="56" height="24" viewBox="0 0 56 24" fill="none"><path d="M7 16 C4 11, 10 6, 13 9 C15 12, 11 19, 8 17 M20 10 C17 10, 17 14, 21 15 C24 16, 22 19, 18 18 M29 12 h7 M29 16 h7 M42 13 C42 8, 49 8, 49 13 C49 18, 42 18, 42 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+      // |ψ⟩ ket
+      `<svg width="42" height="24" viewBox="0 0 42 24" fill="none"><path d="M8 5 v14 M15 16 C18 7, 21 18, 25 8 M20 6 v13 M31 5 l5 7 -5 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    ],
+    quant: [
+      // Gaussian bell curve on axis
+      `<svg width="58" height="26" viewBox="0 0 58 26" fill="none"><path d="M4 21 h50 M7 20 C16 20, 21 5, 29 5 C37 5, 42 20, 51 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M29 5 v16" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"/></svg>`,
+      // Stochastic random-walk time series
+      `<svg width="58" height="26" viewBox="0 0 58 26" fill="none"><path d="M4 21 h50 M6 17 l8 -6 6 4 9 -10 7 6 8 -7 7 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="44" cy="4" r="1.6" fill="currentColor"/></svg>`,
+    ],
+    music: [
+      // Beamed eighth notes
+      `<svg width="36" height="26" viewBox="0 0 36 26" fill="none"><path d="M13 19 V7 l13 -2.5 v12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="19.5" r="2.5" stroke="currentColor" stroke-width="1.4"/><circle cx="23.5" cy="17" r="2.5" stroke="currentColor" stroke-width="1.4"/></svg>`,
+    ],
+    essay: [
+      // Tiny sketched cat face
+      `<svg width="34" height="26" viewBox="0 0 34 26" fill="none"><path d="M8 20 C7 12, 10 8, 11 5 L15 10 C17 9, 19 9, 21 10 L25 5 C26 8, 28 12, 27 20 C24 23, 11 23, 8 20 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="15" r="1.1" fill="currentColor"/><circle cx="21" cy="15" r="1.1" fill="currentColor"/><path d="M16 17.5 q1.5 1.5 3 0" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    ],
+    neutral: [
+      // Integral ∫ dx
+      `<svg width="40" height="26" viewBox="0 0 40 26" fill="none"><path d="M14 22 C18 22, 18 4, 23 4 C25 4, 26 6, 25 7 M14 22 C12 22, 11 20, 12 19 M28 14 c3 -4 6 4 9 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+      // Tiny sketched cat face
+      `<svg width="34" height="26" viewBox="0 0 34 26" fill="none"><path d="M8 20 C7 12, 10 8, 11 5 L15 10 C17 9, 19 9, 21 10 L25 5 C26 8, 28 12, 27 20 C24 23, 11 23, 8 20 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="15" r="1.1" fill="currentColor"/><circle cx="21" cy="15" r="1.1" fill="currentColor"/></svg>`,
+    ],
+  };
 
-  // Real blue-black hand-drawn SVG doodles left briefly on the graph paper
-  const INK_DOODLES = [
-    `<svg width="44" height="24" viewBox="0 0 44 24" fill="none"><path d="M5 17 C9 6, 12 20, 16 8 M11 5 v15 M22 14 h16 M27 9 l6 5 -6 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    `<svg width="56" height="24" viewBox="0 0 56 24" fill="none"><path d="M7 16 C4 11, 10 6, 13 9 C15 12, 11 19, 8 17 M20 10 C17 10, 17 14, 21 15 C24 16, 22 19, 18 18 M29 12 h7 M29 16 h7 M42 13 C42 8, 49 8, 49 13 C49 18, 42 18, 42 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
-    `<svg width="34" height="26" viewBox="0 0 34 26" fill="none"><path d="M8 20 C7 12, 10 8, 11 5 L15 10 C17 9, 19 9, 21 10 L25 5 C26 8, 28 12, 27 20 C24 23, 11 23, 8 20 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="15" r="1.1" fill="currentColor"/><circle cx="21" cy="15" r="1.1" fill="currentColor"/><path d="M16 17.5 q1.5 1.5 3 0" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
-    `<svg width="40" height="26" viewBox="0 0 40 26" fill="none"><path d="M14 22 C18 22, 18 4, 23 4 C25 4, 26 6, 25 7 M14 22 C12 22, 11 20, 12 19 M28 14 c3 -4 6 4 9 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`,
-  ];
+  const READ_BUBBLES = ['ψ(x)', 'δS = 0', '∫ dx', '…'];
+  const COFFEE_BUBBLES = ['♨', 'ah~', '☕'];
+  const THINK_BUBBLES_BY_ZONE: Record<ZoneKind, readonly string[]> = {
+    physics: ['H|ψ⟩', 'ħ', 'QEC?', 'δS=0'],
+    quant: ['σ²', '𝒩(0,1)', 'E[X]', 'Σ'],
+    music: ['♪', '♫', '♩'],
+    essay: ['…', '✎', 'hmm…'],
+    photo: ['30.27°N', '♪', '…'],
+    article: ['…', '∫', 'hmm…'],
+    neutral: ['hmm…', 'ħ', '∑', '?!'],
+  };
+  const NAP_BUBBLES = ['zZz', 'zZ…'];
 
   function rand(min: number, max: number): number {
     return min + Math.random() * (max - min);
@@ -86,7 +148,6 @@
     if (!walker || !sprite || walker.dataset.bound === '1') return;
     walker.dataset.bound = '1';
 
-    // Preload all 5 WebP sprite strips
     Object.values(SHEETS).forEach((s) => {
       const im = new Image();
       im.src = s.url;
@@ -94,8 +155,9 @@
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let quietMode = localStorage.getItem('buddy-quiet') === 'on' || reduced;
+    const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 
-    // Platform scanner: finds real visible dashed lines & paper ledges without ever intruding on prose text
+    // 1. Live DOM Platform Scanner + Side-Margin Wall-Kick Stepping Stones
     function scanPlatforms(): Platform[] {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -111,28 +173,37 @@
         },
       ];
 
-      // On narrow mobile screens, stick cleanly to bottom floor + taped photo to keep UI uncluttered
       const isNarrow = vw < 640;
-      const candidates: Array<{ sel: string; edge: 'top' | 'bottom'; perch?: boolean }> = isNarrow
-        ? [{ sel: '.taped-photo, .taped-portrait', edge: 'top', perch: true }]
+      const candidates: Array<{
+        sel: string;
+        edge: 'top' | 'bottom';
+        perch?: boolean;
+        photo?: boolean;
+        article?: boolean;
+      }> = isNarrow
+        ? [
+            { sel: '.taped-photo, .taped-portrait', edge: 'bottom', perch: true, photo: true },
+            { sel: '.taped-photo, .taped-portrait', edge: 'top', perch: true, photo: true },
+          ]
         : [
-            { sel: '.taped-photo, .taped-portrait', edge: 'top', perch: true },
+            { sel: '.taped-photo, .taped-portrait', edge: 'bottom', perch: true, photo: true },
+            { sel: '.taped-photo, .taped-portrait', edge: 'top', perch: true, photo: true },
             { sel: '.dossier-block', edge: 'bottom' },
             { sel: '.quarters-strip', edge: 'top' },
             { sel: '.quarters-strip', edge: 'bottom' },
             { sel: '.scoresheet-list', edge: 'top' },
-            { sel: '.article-sheet', edge: 'top', perch: true },
+            { sel: '.article-sheet', edge: 'top', perch: true, article: true },
             { sel: '.archive-controls', edge: 'bottom' },
             { sel: '.site-footer .divider', edge: 'top' },
           ];
 
-      candidates.forEach(({ sel, edge, perch }, idx) => {
+      candidates.forEach(({ sel, edge, perch, photo, article }, idx) => {
         document.querySelectorAll(sel).forEach((el, j) => {
           const r = el.getBoundingClientRect();
           if (r.width < 110 || r.height < 1) return;
           const py = edge === 'top' ? r.top : r.bottom;
-          // Keep platforms comfortably inside visible viewport (below header, above floor)
-          if (py < 126 || py > vh - 58) return;
+          // Ensure full 124px character stays cleanly inside viewport (no head clipping!)
+          if (py < 130 || py > vh - 56) return;
           const pad = perch ? 26 : 18;
           const left = Math.max(36, r.left + pad);
           const right = Math.min(vw - 36, r.right - pad);
@@ -146,9 +217,42 @@
             y: py,
             isFloor: false,
             isPerch: perch,
+            isPhoto: photo,
+            isArticle: article,
           });
         });
       });
+
+      // Add subtle side-margin wall-kick steps if there is a vertical gap > 270px between layers
+      if (!isNarrow && list.length > 1) {
+        const ys = [...list].map((p) => p.y).sort((a, b) => a - b);
+        for (let i = 0; i < ys.length - 1; i++) {
+          const gap = ys[i + 1] - ys[i];
+          if (gap > 270) {
+            const midY = Math.round((ys[i] + ys[i + 1]) / 2);
+            list.push({
+              id: `wall-left-${i}`,
+              el: null,
+              edge: 'wall',
+              left: 36,
+              right: 84,
+              y: midY,
+              isFloor: false,
+              isWallStep: true,
+            });
+            list.push({
+              id: `wall-right-${i}`,
+              el: null,
+              edge: 'wall',
+              left: Math.max(120, vw - 84),
+              right: Math.max(160, vw - 36),
+              y: midY,
+              isFloor: false,
+              isWallStep: true,
+            });
+          }
+        }
+      }
 
       return list;
     }
@@ -167,10 +271,11 @@
           isFloor: true,
         };
       }
+      if (p.isWallStep) return p;
       if (!p.el || !document.body.contains(p.el)) return null;
       const r = p.el.getBoundingClientRect();
       const py = p.edge === 'top' ? r.top : r.bottom;
-      if (py < 92 || py > vh - 10) return null;
+      if (py < 84 || py > vh - 10) return null;
       const pad = p.isPerch ? 26 : 18;
       return {
         ...p,
@@ -180,7 +285,130 @@
       };
     }
 
-    // Visual sprite setter
+    // 2. Multi-Hop BFS Pathfinding across Reachable Platforms
+    function canJumpBetween(a: Platform, b: Platform): boolean {
+      if (a.id === b.id) return false;
+      const dy = b.y - a.y; // negative = jumping UP
+      if (dy < -295 || dy > 480) return false;
+      // Horizontal distance between closest edges of intervals [a.left, a.right] and [b.left, b.right]
+      const hGap = Math.max(0, Math.max(a.left - b.right, b.left - a.right));
+      return hGap <= 390;
+    }
+
+    function findPlatformPath(start: Platform, goal: Platform, all: Platform[]): Platform[] | null {
+      if (start.id === goal.id) return [];
+      const visited = new Set<string>([start.id]);
+      const queue: Array<{ plat: Platform; trail: Platform[] }> = [{ plat: start, trail: [] }];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        if (cur.trail.length >= 4) continue;
+        for (const nxt of all) {
+          if (visited.has(nxt.id)) continue;
+          if (!canJumpBetween(cur.plat, nxt)) continue;
+          const nextTrail = [...cur.trail, nxt];
+          if (nxt.id === goal.id) return nextTrail;
+          visited.add(nxt.id);
+          queue.push({ plat: nxt, trail: nextTrail });
+        }
+      }
+      return null;
+    }
+
+    // 3. Semantic Context Awareness: Detect Which Topic/Landmark Buddy is On
+    function detectZone(px: number, py: number, plat: Platform): ZoneKind {
+      if (plat.isPhoto) return 'photo';
+      if (plat.isArticle) return 'article';
+      if (document.querySelector('.post-sheet')) return 'article';
+
+      // Check the 4 topic columns (.quarter-col on Home, .quarter-block on About)
+      const cols = document.querySelectorAll<HTMLAnchorElement>('.quarter-col, .quarter-block');
+      for (const col of cols) {
+        const r = col.getBoundingClientRect();
+        if (px >= r.left - 12 && px <= r.right + 12 && py >= r.top - 36 && py <= r.bottom + 36) {
+          const href = decodeURIComponent(col.getAttribute('href') || '');
+          if (href.includes('物理')) return 'physics';
+          if (href.includes('量化')) return 'quant';
+          if (href.includes('音乐')) return 'music';
+          if (href.includes('随笔')) return 'essay';
+        }
+      }
+      return 'neutral';
+    }
+
+    // 4. Environment Physical Micro-Feedback (Wobble Taped Photo, Landing Dust, Music Notes, Ink Doodles)
+    function wobbleTapedPhoto(el: Element | null, landX: number) {
+      if (!el || reduced || !(el instanceof HTMLElement)) return;
+      const r = el.getBoundingClientRect();
+      const rel = Math.max(-1, Math.min(1, (landX - (r.left + r.width / 2)) / (r.width / 2)));
+      const tilt = rel >= 0 ? 1.8 : -1.8;
+      const base = -1.3;
+      try {
+        el.animate(
+          [
+            { transform: `rotate(${base}deg) translateY(0px)` },
+            { transform: `rotate(${(base + tilt).toFixed(2)}deg) translateY(2.5px)` },
+            { transform: `rotate(${(base - tilt * 0.55).toFixed(2)}deg) translateY(-1px)` },
+            { transform: `rotate(${(base + tilt * 0.22).toFixed(2)}deg) translateY(0.5px)` },
+            { transform: `rotate(${base}deg) translateY(0px)` },
+          ],
+          { duration: 640, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      } catch {}
+    }
+
+    function spawnLandingDust(screenX: number, screenY: number) {
+      if (reduced) return;
+      const layer = document.getElementById('buddy-fx-layer');
+      if (!layer) return;
+      for (let i = 0; i < 4; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'landing-dust';
+        const dir = i < 2 ? -1 : 1;
+        const dx = dir * rand(10, 26);
+        const dy = -rand(4, 13);
+        dot.style.left = `${Math.round(screenX + dir * rand(2, 8))}px`;
+        dot.style.top = `${Math.round(screenY - 3)}px`;
+        dot.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+        dot.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+        layer.appendChild(dot);
+        window.setTimeout(() => dot.remove(), 520);
+      }
+    }
+
+    function spawnMusicNote(screenX: number, screenY: number) {
+      if (reduced) return;
+      const layer = document.getElementById('buddy-fx-layer');
+      if (!layer) return;
+      const note = document.createElement('span');
+      note.className = 'music-note-fx';
+      note.textContent = Math.random() < 0.65 ? '♪' : '♫';
+      note.style.left = `${Math.round(screenX + rand(-18, 22))}px`;
+      note.style.top = `${Math.round(screenY - 92)}px`;
+      note.style.setProperty('--drift', `${rand(-14, 14).toFixed(1)}px`);
+      layer.appendChild(note);
+      window.setTimeout(() => note.remove(), 1850);
+    }
+
+    function spawnInkDoodle(screenX: number, screenY: number, dir: number, zone: ZoneKind) {
+      const layer = document.getElementById('buddy-doodle-layer');
+      if (!layer) return;
+      const poolKey: keyof typeof DOODLES_BY_ZONE =
+        zone === 'physics' || zone === 'quant' || zone === 'music' || zone === 'essay'
+          ? zone
+          : 'neutral';
+      const el = document.createElement('div');
+      el.className = 'paper-ink-doodle';
+      el.innerHTML = pick(DOODLES_BY_ZONE[poolKey]);
+      const docX = screenX + window.scrollX + dir * 24 - 18;
+      const docY = screenY + window.scrollY - 26;
+      el.style.left = `${Math.round(docX)}px`;
+      el.style.top = `${Math.round(docY)}px`;
+      layer.appendChild(el);
+      window.setTimeout(() => el.classList.add('fading'), 5000);
+      window.setTimeout(() => el.remove(), 6400);
+    }
+
+    // Visual Sprite Helper
     let activeSheet: SheetName | null = null;
     let activeFrame = -1;
     function setVisual(sheet: SheetName, frameIdx: number) {
@@ -198,7 +426,7 @@
     }
 
     let bubbleTimeout: number | null = null;
-    function showBubble(text: string, ms = 2300) {
+    function showBubble(text: string, ms = 2200) {
       if (!bubble) return;
       bubble.textContent = text;
       bubble.hidden = false;
@@ -208,24 +436,35 @@
       }, ms);
     }
 
-    function spawnInkDoodle(screenX: number, screenY: number, dir: number) {
-      const layer = document.getElementById('buddy-doodle-layer');
-      if (!layer) return;
-      const el = document.createElement('div');
-      el.className = 'paper-ink-doodle';
-      el.innerHTML = pick(INK_DOODLES);
-      const docX = screenX + window.scrollX + dir * 24 - 18;
-      const docY = screenY + window.scrollY - 26;
-      el.style.left = `${Math.round(docX)}px`;
-      el.style.top = `${Math.round(docY)}px`;
-      layer.appendChild(el);
-      window.setTimeout(() => el.classList.add('fading'), 4800);
-      window.setTimeout(() => el.remove(), 6200);
+    // Inner Rhythm Brain State
+    let energy = 74; // 0..100
+    let curiosity = 62; // 0..100
+    let consecutiveStationary = 0; // Enforces natural Move <-> Rest alternation (zero corner camping!)
+    let walkStartX = 0;
+    const recentActions: BuddyState[] = [];
+    function rememberAction(act: BuddyState) {
+      recentActions.push(act);
+      if (recentActions.length > 2) recentActions.shift();
     }
 
-    // Physics & AI State
+    function getEdgeMargin(): number {
+      return Math.min(115, Math.max(64, window.innerWidth * 0.1));
+    }
+
+    function isNearViewportEdge(px: number): boolean {
+      const m = getEdgeMargin();
+      return px <= m || px >= window.innerWidth - m;
+    }
+
+    function faceInwardIfAtEdge() {
+      const m = getEdgeMargin() + 30;
+      if (x <= m) facing = 1;
+      else if (x >= window.innerWidth - m) facing = -1;
+    }
+
     let platforms = scanPlatforms();
     let currentPlat: Platform = platforms[0];
+    let pathQueue: Platform[] = [];
     let x = Math.min(currentPlat.right - 20, Math.max(currentPlat.left + 20, window.innerWidth * 0.14));
     let y = currentPlat.y;
     let vx = 0;
@@ -235,14 +474,31 @@
     let stateStart = performance.now();
     let stateEnd = stateStart + 3500;
     let walkTargetX = x + 220;
-    let walkSpeed = 76;
+    let walkSpeed = 74;
     let animClock = 0;
-    let pendingJump: { vx: number; vy: number; targetId: string } | null = null;
-    let doodleSpawned = false;
+    let pendingJump: {
+      vx: number;
+      vy: number;
+      targetId: string;
+      fromId: string;
+      targetY: number;
+      goingDown: boolean;
+    } | null = null;
+    let activeJump: {
+      targetId: string;
+      fromId: string;
+      targetY: number;
+      goingDown: boolean;
+    } | null = null;
+    let activeStair: ActiveStair | null = null;
+    let stairUid = 0;
+    let actionTriggered = false;
+    let idlePoseIdx = 0;
+    let nextNoteAt = 0;
     let squashX = 1;
     let squashY = 1;
 
-    // Gentle cursor proximity tracking
+    // Gentle cursor glance
     let cursorX = -9999;
     let cursorY = -9999;
     window.addEventListener(
@@ -258,32 +514,51 @@
       state = 'WALK';
       stateStart = now;
       animClock = 0;
-      const span = currentPlat.right - currentPlat.left;
+      walkStartX = x;
+      const vw = window.innerWidth;
+      const edgePad = currentPlat.isFloor ? Math.min(96, Math.max(58, vw * 0.08)) : 12;
+      const minX = Math.min(currentPlat.right, Math.max(currentPlat.left, currentPlat.isFloor ? edgePad : currentPlat.left + edgePad));
+      const maxX = Math.max(currentPlat.left, Math.min(currentPlat.right, currentPlat.isFloor ? vw - edgePad : currentPlat.right - edgePad));
+      const span = Math.max(0, maxX - minX);
+
       if (typeof explicitTarget === 'number') {
         walkTargetX = Math.min(currentPlat.right, Math.max(currentPlat.left, explicitTarget));
+      } else if (x <= minX + 24) {
+        // Near left edge -> decisively turn right & stroll back into the page!
+        walkTargetX = Math.min(maxX, x + rand(Math.min(200, span * 0.45), Math.max(240, span * 0.72)));
+      } else if (x >= maxX - 24) {
+        // Near right edge -> decisively turn left & stroll back into the page!
+        walkTargetX = Math.max(minX, x - rand(Math.min(200, span * 0.45), Math.max(240, span * 0.72)));
       } else {
-        let cand = rand(currentPlat.left, currentPlat.right);
-        for (let i = 0; i < 4 && Math.abs(cand - x) < Math.min(130, span * 0.45); i++) {
-          cand = rand(currentPlat.left, currentPlat.right);
+        // Bias toward the opposite side of the platform so he patrols wide across the page
+        const mid = (minX + maxX) / 2;
+        let cand = x < mid ? rand(mid, maxX) : rand(minX, mid);
+        for (let i = 0; i < 4 && Math.abs(cand - x) < Math.min(180, span * 0.48); i++) {
+          cand = rand(minX, maxX);
         }
         walkTargetX = cand;
       }
       facing = walkTargetX >= x ? 1 : -1;
-      walkSpeed = rand(66, 92);
-      stateEnd = now + rand(4000, 9500);
+      const paceBonus = energy > 65 ? 10 : energy < 32 ? -10 : 0;
+      walkSpeed = Math.max(58, rand(68, 86) + paceBonus);
+      stateEnd = now + rand(4800, 10500);
     }
 
     function planJumpTo(target: Platform, now: number): boolean {
-      const tx = rand(
-        Math.min(target.right, target.left + 20),
-        Math.max(target.left, target.right - 20)
-      );
-      const dx = tx - x;
-      const dy = target.y - y; // negative = jumping UP, positive = jumping DOWN
-      if (Math.abs(dx) > 460 || dy < -330 || dy > 420) return false;
+      const vw = window.innerWidth;
+      // Choose a clean landing spot inside target & safely away from viewport wall bounce
+      const safeL = Math.max(46, target.left + 14);
+      const safeR = Math.min(vw - 46, target.right - 14);
+      const minX = Math.min(safeR, safeL);
+      const maxX = Math.max(safeL, safeR);
+      const idealX = Math.min(maxX, Math.max(minX, x + rand(-130, 130)));
+      const tx = target.isWallStep ? Math.min(vw - 42, Math.max(42, (target.left + target.right) / 2)) : idealX;
 
-      // Compute clean parabolic arc clearing higher endpoint by ~56px
-      const apexY = Math.min(y, target.y) - rand(52, 84);
+      const dx = tx - x;
+      const dy = target.y - y;
+      if (Math.abs(dx) > 450 || dy < -325 || dy > 520) return false;
+
+      const apexY = Math.min(y, target.y) - (dy > 0 ? rand(38, 58) : rand(54, 80));
       const riseH = Math.max(24, y - apexY);
       const fallH = Math.max(24, target.y - apexY);
       const vy0 = -Math.sqrt(2 * GRAVITY * riseH);
@@ -291,59 +566,296 @@
       const tDown = Math.sqrt((2 * fallH) / GRAVITY);
       const totalT = Math.max(0.28, tUp + tDown);
       const vx0 = dx / totalT;
-      if (Math.abs(vx0) > 440) return false;
+      if (Math.abs(vx0) > 435) return false;
 
       facing = dx >= 0 ? 1 : -1;
-      pendingJump = { vx: vx0, vy: vy0, targetId: target.id };
+      pendingJump = {
+        vx: vx0,
+        vy: vy0,
+        targetId: target.id,
+        fromId: currentPlat.id,
+        targetY: target.y,
+        goingDown: dy > 10,
+      };
+      energy = Math.max(8, energy - 2.5);
       state = 'JUMP_PREP';
       stateStart = now;
-      stateEnd = now + 135;
+      stateEnd = now + 115;
       setVisual('jump', 0);
       return true;
+    }
+
+    function clearActiveStair(fadeMs = 460) {
+      if (!activeStair) return;
+      const svg = activeStair.svg;
+      activeStair.stepEls.forEach((g) => g.classList.add('erased'));
+      svg.classList.add('stair-vanish');
+      activeStair = null;
+      window.setTimeout(() => svg.remove(), fadeMs + 80);
+    }
+
+    // Summon a hand-drawn blue-black + folded-paper hatch staircase descending to a lower platform
+    function planStairDescent(target: Platform, now: number): boolean {
+      const dy = target.y - y;
+      if (dy < 70 || target.isWallStep) return false;
+      const layer = document.getElementById('buddy-fx-layer');
+      if (!layer) return false;
+
+      const vw = window.innerWidth;
+      const steps = Math.max(4, Math.min(24, Math.round(dy / 16)));
+      const stepH = dy / steps;
+      const desiredRun = steps * 16;
+
+      const minLandX = Math.max(target.left + 12, 62);
+      const maxLandX = Math.min(target.right - 12, vw - 62);
+      const spaceR = maxLandX - x;
+      const spaceL = x - minLandX;
+      const minRun = steps * 8.5;
+      if (spaceR < minRun && spaceL < minRun) return false;
+
+      // Prefer direction with ample landing space (biasing toward viewport center if both fit)
+      let dir = 1;
+      if (spaceR >= desiredRun && spaceL >= desiredRun) {
+        dir = x < vw * 0.5 ? 1 : -1;
+      } else {
+        dir = spaceR >= spaceL ? 1 : -1;
+      }
+
+      const avail = dir === 1 ? spaceR : spaceL;
+      const run = Math.min(desiredRun, Math.max(minRun, avail - 8));
+      const stepW = run / steps;
+
+      clearActiveStair(200);
+      stairUid += 1;
+      const patId = `stair-hatch-${stairUid}`;
+      const NS = 'http://www.w3.org/2000/svg';
+
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'paper-stair-svg');
+      svg.setAttribute('width', String(vw));
+      svg.setAttribute('height', String(window.innerHeight));
+      svg.setAttribute('viewBox', `0 0 ${vw} ${window.innerHeight}`);
+      svg.setAttribute('fill', 'none');
+
+      // Diagonal pencil-hatch pattern for folded-paper depth shadow under each step
+      const defs = document.createElementNS(NS, 'defs');
+      const pat = document.createElementNS(NS, 'pattern');
+      pat.setAttribute('id', patId);
+      pat.setAttribute('width', '6');
+      pat.setAttribute('height', '6');
+      pat.setAttribute('patternUnits', 'userSpaceOnUse');
+      pat.setAttribute('patternTransform', 'rotate(45)');
+      const patLine = document.createElementNS(NS, 'line');
+      patLine.setAttribute('x1', '0');
+      patLine.setAttribute('y1', '0');
+      patLine.setAttribute('x2', '0');
+      patLine.setAttribute('y2', '6');
+      patLine.setAttribute('stroke', 'var(--ink-muted)');
+      patLine.setAttribute('stroke-width', '1.15');
+      patLine.setAttribute('stroke-opacity', '0.26');
+      pat.appendChild(patLine);
+      defs.appendChild(pat);
+      svg.appendChild(defs);
+
+      const stepEls: SVGGElement[] = [];
+      for (let i = 0; i < steps; i++) {
+        const sx = x + dir * i * stepW;
+        const sy = y + i * stepH;
+        const nx = sx + dir * stepW;
+        const ny = sy + stepH;
+        const delayMs = i * 24;
+
+        const g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'stair-step');
+
+        // 1. Folded-paper hatched shadow wedge beneath each step
+        const shadow = document.createElementNS(NS, 'polygon');
+        const depthY = Math.min(window.innerHeight, sy + stepH + 9);
+        shadow.setAttribute(
+          'points',
+          `${sx.toFixed(1)},${sy.toFixed(1)} ${nx.toFixed(1)},${sy.toFixed(1)} ${nx.toFixed(1)},${ny.toFixed(1)} ${sx.toFixed(1)},${depthY.toFixed(1)}`
+        );
+        shadow.setAttribute('fill', `url(#${patId})`);
+        shadow.setAttribute('class', 'stair-shadow');
+        shadow.style.animationDelay = `${delayMs + 110}ms`;
+        g.appendChild(shadow);
+
+        // 2. Crisp hand-drawn blue-black ink tread + riser line
+        const stroke = document.createElementNS(NS, 'path');
+        const jitter = i % 2 === 0 ? 0.5 : -0.4;
+        stroke.setAttribute(
+          'd',
+          `M${sx.toFixed(1)} ${(sy + jitter).toFixed(1)} L${nx.toFixed(1)} ${sy.toFixed(1)} L${nx.toFixed(1)} ${ny.toFixed(1)}`
+        );
+        stroke.setAttribute('class', 'stair-ink');
+        stroke.style.animationDelay = `${delayMs}ms`;
+        g.appendChild(stroke);
+
+        // 3. Delicate sketched handrail segment + slender newel posts
+        const rail = document.createElementNS(NS, 'path');
+        rail.setAttribute(
+          'd',
+          `M${sx.toFixed(1)} ${(sy - 26).toFixed(1)} L${nx.toFixed(1)} ${(ny - 26).toFixed(1)}`
+        );
+        rail.setAttribute('class', 'stair-rail');
+        rail.style.animationDelay = `${delayMs + 50}ms`;
+        g.appendChild(rail);
+
+        if (i === 0 || i === steps - 1 || i % 3 === 0) {
+          const post = document.createElementNS(NS, 'line');
+          post.setAttribute('x1', sx.toFixed(1));
+          post.setAttribute('y1', (sy - 26).toFixed(1));
+          post.setAttribute('x2', sx.toFixed(1));
+          post.setAttribute('y2', sy.toFixed(1));
+          post.setAttribute('class', 'stair-post');
+          post.style.animationDelay = `${delayMs + 70}ms`;
+          g.appendChild(post);
+        }
+
+        svg.appendChild(g);
+        stepEls.push(g);
+      }
+
+      layer.appendChild(svg);
+
+      facing = dir;
+      activeStair = {
+        svg,
+        stepEls,
+        startX: x,
+        startY: y,
+        dir,
+        steps,
+        stepW,
+        stepH,
+        durationSec: Math.max(0.85, steps * 0.165),
+        targetPlat: target,
+        erasedUpTo: -1,
+      };
+      state = 'STAIR_DRAW';
+      stateStart = now;
+      stateEnd = now + Math.min(540, 320 + steps * 14);
+      animClock = 0;
+      setVisual('doodle', 0);
+      return true;
+    }
+
+    // Decide between summoning a sketched staircase (~50% when going down) vs parabolic jump
+    function planMoveTo(target: Platform, now: number, forceJump = false): boolean {
+      const dy = target.y - y;
+      if (!forceJump && dy >= 70 && !target.isWallStep) {
+        const stairProb = dy >= 180 || energy < 48 ? 0.62 : 0.5;
+        if (Math.random() < stairProb && planStairDescent(target, now)) {
+          return true;
+        }
+      }
+      return planJumpTo(target, now);
+    }
+
+    function advancePathQueue(now: number): boolean {
+      if (pathQueue.length === 0) return false;
+      const rawNext = pathQueue[0];
+      const nextPlat = resolvePlatformRect(rawNext);
+      if (!nextPlat) {
+        pathQueue = [];
+        return false;
+      }
+      const desiredLaunchX = Math.min(
+        currentPlat.right,
+        Math.max(currentPlat.left, (nextPlat.left + nextPlat.right) / 2)
+      );
+      if (Math.abs(desiredLaunchX - x) > 42 && !currentPlat.isWallStep) {
+        startWalk(now, desiredLaunchX);
+        return true;
+      }
+      if (planMoveTo(nextPlat, now)) {
+        pathQueue.shift();
+        return true;
+      }
+      pathQueue = [];
+      return false;
     }
 
     function startAction(next: BuddyState, now: number) {
       state = next;
       stateStart = now;
       animClock = 0;
-      doodleSpawned = false;
+      actionTriggered = false;
+      const zone = detectZone(x, y, currentPlat);
+
+      const isCozyPerch = Boolean(currentPlat.isPhoto || currentPlat.isArticle);
+
       if (next === 'IDLE') {
-        setVisual('extras', 0);
-        stateEnd = now + rand(1100, 2200);
+        faceInwardIfAtEdge();
+        idlePoseIdx = Math.floor(Math.random() * 4);
+        setVisual('idleLook', idlePoseIdx);
+        stateEnd = now + rand(480, 920);
       } else if (next === 'SIT_READ') {
-        setVisual('extras', 1);
-        stateEnd = now + (quietMode ? 99999999 : rand(5600, 9500));
-        if (!quietMode && Math.random() < 0.72) showBubble(pick(READ_BUBBLES), 2400);
+        faceInwardIfAtEdge();
+        consecutiveStationary += 1;
+        rememberAction('SIT_READ');
+        setVisual('sitRead', 0);
+        stateEnd = now + (quietMode ? 99999999 : isCozyPerch ? rand(5000, 6500) : rand(3000, 4400));
+        energy = Math.min(100, energy + 16);
+        if (!quietMode && Math.random() < 0.65) showBubble(pick(READ_BUBBLES), 2100);
       } else if (next === 'COFFEE') {
+        faceInwardIfAtEdge();
+        consecutiveStationary += 1;
+        rememberAction('COFFEE');
         setVisual('coffee', 0);
-        stateEnd = now + rand(4800, 7400);
-        if (Math.random() < 0.65) showBubble(pick(COFFEE_BUBBLES), 2200);
+        stateEnd = now + (isCozyPerch ? rand(5000, 6400) : rand(3400, 4600));
+        energy = Math.min(100, energy + 40);
+        curiosity = Math.min(100, curiosity + 22);
+        if (Math.random() < 0.62) showBubble(pick(COFFEE_BUBBLES), 2000);
       } else if (next === 'DOODLE') {
-        setVisual('extras', 4);
-        stateEnd = now + rand(3400, 4800);
+        faceInwardIfAtEdge();
+        consecutiveStationary += 1;
+        rememberAction('DOODLE');
+        setVisual('doodle', 0);
+        stateEnd = now + rand(3000, 4400);
+        curiosity = Math.max(20, curiosity - 14);
+      } else if (next === 'MUSIC_VIBE') {
+        faceInwardIfAtEdge();
+        consecutiveStationary += 1;
+        rememberAction('MUSIC_VIBE');
+        setVisual('music', 0);
+        nextNoteAt = 0.28;
+        stateEnd = now + rand(3000, 4500);
+        energy = Math.min(100, energy + 12);
       } else if (next === 'NAP') {
+        faceInwardIfAtEdge();
+        consecutiveStationary += 1;
+        rememberAction('NAP');
         setVisual('nap', 0);
-        stateEnd = now + rand(6400, 9800);
+        stateEnd = now + (isCozyPerch ? rand(5200, 6600) : rand(3600, 4800));
+        energy = Math.min(100, energy + 48);
       } else if (next === 'STRETCH') {
+        faceInwardIfAtEdge();
         setVisual('extras', 3);
-        stateEnd = now + rand(1900, 2900);
+        stateEnd = now + rand(1100, 1550);
       } else if (next === 'THINK') {
+        faceInwardIfAtEdge();
+        consecutiveStationary += 1;
+        rememberAction('THINK');
         setVisual('extras', 4);
-        stateEnd = now + rand(2600, 4400);
-        if (Math.random() < 0.6) showBubble(pick(THINK_BUBBLES), 2000);
+        stateEnd = now + rand(2600, 3800);
+        if (Math.random() < 0.65) showBubble(pick(THINK_BUBBLES_BY_ZONE[zone]), 1900);
       } else if (next === 'LAND') {
+        consecutiveStationary = 0;
         setVisual('jump', 3);
         squashX = 1.12;
         squashY = 0.88;
-        stateEnd = now + 150;
+        stateEnd = now + 130;
       }
     }
 
+    // Inner Rhythm + Landmark Touring Decision Brain (Calm 5-10s rhythm)
     function chooseNextBehavior(now: number) {
       if (quietMode) {
+        pathQueue = [];
         if (!currentPlat.isFloor) {
           const floor = scanPlatforms()[0];
-          if (planJumpTo(floor, now)) return;
+          if (planMoveTo(floor, now)) return;
         }
         if (Math.abs(x - 74) > 22) {
           startWalk(now, 74);
@@ -354,40 +866,173 @@
         return;
       }
 
-      platforms = scanPlatforms();
-      const otherPlats = platforms.filter((p) => p.id !== currentPlat.id);
-      const r = Math.random();
+      // Rule A: Never camp jammed against the left/right screen edge! Immediately turn inward and walk away.
+      if (currentPlat.isFloor && isNearViewportEdge(x)) {
+        faceInwardIfAtEdge();
+        startWalk(now);
+        return;
+      }
 
-      // 28% chance to leap onto another visible dashed line or taped photo ledge!
-      if (otherPlats.length > 0 && r < 0.28) {
-        const shuffled = [...otherPlats].sort(() => Math.random() - 0.5);
-        for (const cand of shuffled) {
-          if (planJumpTo(cand, now)) return;
+      // If on an intermediate wall-kick step, immediately finish the climb!
+      if (pathQueue.length > 0 && advancePathQueue(now)) return;
+
+      platforms = scanPlatforms();
+      const night = isDark();
+      const zone = detectZone(x, y, currentPlat);
+
+      // Rule B: Strict Move <-> Rest alternation — after doing 1 stationary action in place
+      // (or 2 max on a cozy perch while low energy), he MUST relocate (walk or jump to a new landmark)!
+      const maxStationaryHere = currentPlat.isPerch && energy < 40 ? 2 : 1;
+      const mustRelocate = consecutiveStationary >= maxStationaryHere;
+
+      // 1. Landmark Multi-Hop Touring (proactive 65%+ climb rate from bottom floor!)
+      const tourChance = currentPlat.isFloor
+        ? energy > 26
+          ? 0.68
+          : 0.35
+        : mustRelocate
+          ? 0.62
+          : curiosity > 50 && energy > 28
+            ? 0.44
+            : 0.24;
+      const realTargets = platforms.filter((p) => !p.isWallStep && p.id !== currentPlat.id);
+      if (realTargets.length > 0 && Math.random() < tourChance) {
+        const weighted = [...realTargets].sort((a, b) => {
+          if (energy < 42) return (b.isPerch ? 1 : 0) - (a.isPerch ? 1 : 0);
+          return Math.random() - 0.5;
+        });
+        for (const goal of weighted) {
+          const route = findPlatformPath(currentPlat, goal, platforms);
+          if (route && route.length > 0) {
+            pathQueue = route;
+            if (advancePathQueue(now)) return;
+          }
         }
       }
 
-      // Otherwise choose an expressive life action or walk along current platform
-      const act = Math.random();
-      if (act < 0.24) {
-        startAction('SIT_READ', now);
-      } else if (act < 0.42) {
-        startAction('COFFEE', now);
-      } else if (act < 0.56) {
-        startAction('DOODLE', now);
-      } else if (act < 0.68) {
-        startAction('NAP', now);
-      } else if (act < 0.77) {
-        startAction('THINK', now);
-      } else if (act < 0.84) {
-        startAction('STRETCH', now);
-      } else {
+      // If he must relocate and didn't jump to another platform, walk cleanly to a new spot!
+      if (mustRelocate) {
+        // On a tiny elevated perch where walking isn't spacious, descend by stair or hop off
+        if (currentPlat.right - currentPlat.left < 160 && realTargets.length > 0) {
+          const fallback = realTargets.find((p) => p.isFloor) || realTargets[0];
+          if (planMoveTo(fallback, now)) return;
+        }
+        curiosity = Math.min(100, curiosity + 12);
         startWalk(now);
+        return;
+      }
+
+      // 2. Inner-Need & Zone-Aware Action Selection (with anti-repeat filtering)
+      const candidates: Array<{ act: BuddyState; weight: number }> = [];
+
+      // Low energy or night chalkboard boosts Coffee & Nap
+      if (energy < 34) {
+        candidates.push({ act: 'NAP', weight: night ? 4.2 : 3.0 });
+        candidates.push({ act: 'COFFEE', weight: night ? 3.8 : 3.2 });
+        candidates.push({ act: 'SIT_READ', weight: 2.6 });
+      } else {
+        candidates.push({ act: 'SIT_READ', weight: zone === 'photo' || zone === 'essay' || zone === 'article' ? 4.2 : 2.2 });
+        candidates.push({ act: 'COFFEE', weight: night ? 3.4 : zone === 'essay' || zone === 'photo' ? 2.6 : 1.5 });
+        candidates.push({ act: 'NAP', weight: night ? 2.5 : 0.8 });
+      }
+
+      if (zone === 'physics' || zone === 'quant') {
+        candidates.push({ act: 'DOODLE', weight: 4.0 });
+        candidates.push({ act: 'THINK', weight: 2.6 });
+      } else if (zone === 'music') {
+        candidates.push({ act: 'MUSIC_VIBE', weight: 4.6 });
+        candidates.push({ act: 'DOODLE', weight: 1.6 });
+      } else if (zone !== 'article') {
+        candidates.push({ act: 'DOODLE', weight: energy > 45 ? 1.8 : 0.7 });
+        candidates.push({ act: 'THINK', weight: 1.2 });
+      }
+
+      candidates.push({ act: 'WALK', weight: currentPlat.isPerch ? 1.2 : 2.6 });
+
+      // Penalize recently repeated actions so he feels genuinely varied
+      const lastAct = recentActions[recentActions.length - 1];
+      const filtered = candidates.map((c) => ({
+        act: c.act,
+        weight: c.act === lastAct ? c.weight * 0.12 : c.weight,
+      }));
+      const totalW = filtered.reduce((s, c) => s + c.weight, 0);
+      let roll = Math.random() * totalW;
+      let chosen: BuddyState = 'WALK';
+      for (const c of filtered) {
+        roll -= c.weight;
+        if (roll <= 0) {
+          chosen = c.act;
+          break;
+        }
+      }
+
+      if (chosen === 'WALK') {
+        curiosity = Math.min(100, curiosity + 10);
+        startWalk(now);
+      } else {
+        startAction(chosen, now);
       }
     }
 
-    // Quiet Mode toggle (double-click or Cmd+K)
+    // 5. Chess Clock Theme Reaction (Startled on Dark Chalkboard / Stretch on Vintage Paper)
+    let lastTheme = document.documentElement.getAttribute('data-theme') || 'light';
+    const themeObs = new MutationObserver(() => {
+      const nextTheme = document.documentElement.getAttribute('data-theme') || 'light';
+      if (nextTheme === lastTheme) return;
+      lastTheme = nextTheme;
+      if (quietMode || state === 'DRAGGED') return;
+      const now = performance.now();
+      if (nextTheme === 'dark') {
+        // Startled micro-hop into cozy night mood
+        energy = Math.max(22, energy - 18);
+        pathQueue = [];
+        pendingJump = { vx: 0, vy: -290, targetId: '', fromId: '', targetY: y, goingDown: false };
+        state = 'JUMP_PREP';
+        stateStart = now;
+        stateEnd = now + 80;
+        setVisual('jump', 0);
+        showBubble('!', 1500);
+      } else {
+        // Morning stretch when returning to vintage kraft-cream paper
+        energy = Math.min(95, energy + 22);
+        pathQueue = [];
+        startAction('STRETCH', now);
+        showBubble('☀', 1600);
+      }
+    });
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    // 6. Article Read-Completion Celebration (95%+ scroll on /blog/...)
+    const celebratedPaths = new Set<string>();
+    function checkArticleFinished() {
+      if (quietMode || state === 'DRAGGED') return;
+      if (!document.querySelector('.post-sheet')) return;
+      const key = window.location.pathname;
+      if (celebratedPaths.has(key)) return;
+      const doc = document.documentElement;
+      const maxS = Math.max(1, doc.scrollHeight - window.innerHeight);
+      if (maxS < 200) return;
+      if (window.scrollY / maxS >= 0.94) {
+        celebratedPaths.add(key);
+        const now = performance.now();
+        pathQueue = [];
+        pendingJump = { vx: 0, vy: -390, targetId: '', fromId: '', targetY: y, goingDown: false };
+        state = 'JUMP_PREP';
+        stateStart = now;
+        stateEnd = now + 90;
+        setVisual('jump', 0);
+        showBubble('✓ 读完', 2600);
+        spawnMusicNote(x, y);
+        (window as unknown as { __playWoodClick?: (p?: number) => void }).__playWoodClick?.(330);
+      }
+    }
+    window.addEventListener('scroll', checkArticleFinished, { passive: true });
+
+    // Quiet Mode Toggle
     function setQuietMode(next: boolean, announce = true) {
       quietMode = next;
+      pathQueue = [];
+      clearActiveStair(260);
       localStorage.setItem('buddy-quiet', next ? 'on' : 'off');
       window.dispatchEvent(new CustomEvent('buddy-mode-changed', { detail: { quiet: next } }));
       const now = performance.now();
@@ -404,6 +1049,7 @@
       __toggleBuddyQuiet?: () => boolean;
       __isBuddyQuiet?: () => boolean;
       __playWoodClick?: (p?: number) => void;
+      __buddyPos?: { x: number; y: number; jumping: boolean };
     };
     win.__isBuddyQuiet = () => quietMode;
     win.__toggleBuddyQuiet = () => {
@@ -411,11 +1057,10 @@
       return quietMode;
     };
 
-    // Pointer Interaction: Click = fun hop/switch, Drag = pick up & drop with gravity, Double-click = Quiet Corner
+    // Pointer Interaction: Click / Drag-and-Drop / Double-Click Quiet Corner
     let dragPointerId: number | null = null;
     let downX = 0;
     let downY = 0;
-    let downTime = 0;
     let isDragging = false;
     let lastDragX = 0;
     let dragVx = 0;
@@ -428,9 +1073,9 @@
       walker.setPointerCapture(e.pointerId);
       downX = lastDragX = e.clientX;
       downY = e.clientY;
-      downTime = performance.now();
       isDragging = false;
       dragVx = 0;
+      pathQueue = [];
     });
 
     walker.addEventListener('pointermove', (e) => {
@@ -438,6 +1083,7 @@
       const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (!isDragging && dist > 6) {
         isDragging = true;
+        clearActiveStair(220);
         state = 'DRAGGED';
         setVisual('jump', 2);
         walker.classList.add('dragging');
@@ -459,6 +1105,7 @@
 
       if (isDragging) {
         isDragging = false;
+        activeJump = null;
         platforms = scanPlatforms();
         vx = Math.max(-260, Math.min(260, dragVx * 0.45));
         vy = 20;
@@ -468,7 +1115,6 @@
         return;
       }
 
-      // Detect double-click for Quiet Corner Mode
       if (now - lastClickTime < 340) {
         lastClickTime = 0;
         setQuietMode(!quietMode, true);
@@ -476,17 +1122,16 @@
       }
       lastClickTime = now;
 
-      // Single click: cheerful hop or switch action
       win.__playWoodClick?.(300);
       if (quietMode) {
         showBubble(pick(READ_BUBBLES), 1600);
         return;
       }
-      if (state === 'SIT_READ' || state === 'NAP' || state === 'COFFEE') {
+      if (state === 'SIT_READ' || state === 'NAP' || state === 'COFFEE' || state === 'MUSIC_VIBE') {
         startAction('STRETCH', now);
         showBubble('!', 1200);
       } else {
-        pendingJump = { vx: facing * rand(35, 95), vy: -440, targetId: '' };
+        pendingJump = { vx: facing * rand(35, 95), vy: -440, targetId: '', fromId: '', targetY: y, goingDown: false };
         state = 'JUMP_PREP';
         stateStart = now;
         stateEnd = now + 90;
@@ -498,8 +1143,10 @@
     walker.addEventListener('pointerup', finishPointer);
     walker.addEventListener('pointercancel', finishPointer);
 
-    // Re-sync platforms softly on route swap / resize
+    // Re-sync platforms cleanly on route transition
     document.addEventListener('astro:page-load', () => {
+      pathQueue = [];
+      clearActiveStair(160);
       platforms = scanPlatforms();
       const resolved = resolvePlatformRect(currentPlat);
       if (!resolved) {
@@ -525,31 +1172,32 @@
     let lastTs = performance.now();
 
     function tick(now: number) {
-      if (!document.body.contains(walker)) return;
+      if (!document.body.contains(walker)) {
+        themeObs.disconnect();
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       animClock += dt;
 
-      // Ease squash-and-stretch back to 1
       squashX += (1 - squashX) * Math.min(1, dt * 14);
       squashY += (1 - squashY) * Math.min(1, dt * 14);
 
-      // Keep grounded platform synced with live scroll/resize
-      if (state !== 'JUMP_AIR' && state !== 'DRAGGED') {
+      if (state !== 'JUMP_AIR' && state !== 'DRAGGED' && state !== 'STAIR_DESCEND') {
         const synced = resolvePlatformRect(currentPlat);
         if (synced) {
           currentPlat = synced;
           y = currentPlat.y;
           if (x < currentPlat.left - 8 || x > currentPlat.right + 8) {
-            // Platform moved or shrunk out from under feet -> step off naturally!
             platforms = scanPlatforms();
+            pathQueue = [];
             state = 'JUMP_AIR';
             vx = facing * 45;
             vy = 0;
           }
         } else {
-          // Scrolled off-screen -> hop gracefully down to viewport floor
           platforms = scanPlatforms();
+          pathQueue = [];
           currentPlat = platforms[0];
           state = 'JUMP_AIR';
           vx = facing * 30;
@@ -558,22 +1206,51 @@
       }
 
       if (state === 'WALK') {
+        energy = Math.max(8, energy - 0.6 * dt);
         const dx = walkTargetX - x;
         const step = walkSpeed * dt;
-        if (Math.abs(dx) <= step + 2 || now >= stateEnd) {
-          x = Math.min(currentPlat.right, Math.max(currentPlat.left, Math.abs(dx) <= step + 2 ? walkTargetX : x));
+        const vw = window.innerWidth;
+        const leftWall = Math.max(currentPlat.left, 44);
+        const rightWall = Math.min(currentPlat.right, vw - 44);
+
+        // Hit left or right side boundary while moving outward -> IMMEDIATELY turn around inward!
+        if (!quietMode && pathQueue.length === 0) {
+          if (x <= leftWall + 4 && dx < 0) {
+            x = leftWall + 4;
+            facing = 1;
+            walkTargetX = Math.min(rightWall - 24, x + rand(220, Math.max(260, (rightWall - leftWall) * 0.6)));
+            walkStartX = x;
+            consecutiveStationary = 0;
+          } else if (x >= rightWall - 4 && dx > 0) {
+            x = rightWall - 4;
+            facing = -1;
+            walkTargetX = Math.max(leftWall + 24, x - rand(220, Math.max(260, (rightWall - leftWall) * 0.6)));
+            walkStartX = x;
+            consecutiveStationary = 0;
+          }
+        }
+
+        const remDx = walkTargetX - x;
+        if (Math.abs(remDx) <= step + 2 || now >= stateEnd) {
+          x = Math.min(currentPlat.right, Math.max(currentPlat.left, Math.abs(remDx) <= step + 2 ? walkTargetX : x));
+          if (Math.abs(x - walkStartX) >= 90) {
+            consecutiveStationary = 0;
+          }
           if (quietMode) {
             facing = 1;
             startAction('SIT_READ', now);
+          } else if (pathQueue.length > 0 && advancePathQueue(now)) {
+            // Immediately leap to next platform in our BFS climb!
+          } else if (currentPlat.isFloor && isNearViewportEdge(x)) {
+            // Never stop awkwardly at the edge — keep turning & walking inward
+            startWalk(now);
           } else {
             startAction('IDLE', now);
           }
         } else {
-          x += Math.sign(dx) * step;
-          facing = dx >= 0 ? 1 : -1;
-          // Silky 8-frame walk cycle at ~10.5 fps
-          const f = Math.floor(animClock * 10.5) % 8;
-          setVisual('walk', f);
+          x += Math.sign(remDx) * step;
+          facing = remDx >= 0 ? 1 : -1;
+          setVisual('walk', Math.floor(animClock * 10.5) % 8);
         }
       } else if (state === 'JUMP_PREP') {
         setVisual('jump', 0);
@@ -582,6 +1259,12 @@
         if (now >= stateEnd && pendingJump) {
           vx = pendingJump.vx;
           vy = pendingJump.vy;
+          activeJump = {
+            targetId: pendingJump.targetId,
+            fromId: pendingJump.fromId,
+            targetY: pendingJump.targetY,
+            goingDown: pendingJump.goingDown,
+          };
           pendingJump = null;
           platforms = scanPlatforms();
           state = 'JUMP_AIR';
@@ -595,7 +1278,6 @@
         x += vx * dt;
         y += vy * dt;
 
-        // Soft viewport wall bounce
         const vw = window.innerWidth;
         if (x < 34) {
           x = 34;
@@ -609,15 +1291,24 @@
 
         setVisual('jump', vy < 40 ? 1 : 2);
 
-        // Landing collision check while falling downward
         if (vy > 0) {
           let landed: Platform | null = null;
           for (const p of platforms) {
-            if (x >= p.left - 8 && x <= p.right + 8 && prevY <= p.y + 8 && y >= p.y) {
+            // When intentionally jumping DOWN to a lower platform, pass cleanly through the starting platform!
+            if (activeJump?.goingDown) {
+              if (p.id === activeJump.fromId) continue;
+              if (p.id !== activeJump.targetId && p.y < activeJump.targetY - 12) continue;
+            }
+            const isTarget = Boolean(activeJump?.targetId && p.id === activeJump.targetId);
+            const hMargin = isTarget ? 24 : 8;
+            if (x >= p.left - hMargin && x <= p.right + hMargin && prevY <= p.y + 12 && y >= p.y) {
+              if (isTarget) {
+                landed = p;
+                break;
+              }
               if (!landed || p.y < landed.y) landed = p;
             }
           }
-          // Floor safety net
           const vh = window.innerHeight;
           if (!landed && y >= vh) {
             landed = {
@@ -632,10 +1323,73 @@
           }
           if (landed) {
             currentPlat = landed;
+            x = Math.min(landed.right, Math.max(landed.left, x));
             y = landed.y;
             vx = 0;
             vy = 0;
+            activeJump = null;
+            // Physical environment feedback on landing!
+            spawnLandingDust(x, y);
+            if (landed.isPhoto) wobbleTapedPhoto(landed.el, x);
             startAction('LAND', now);
+          }
+        }
+      } else if (state === 'STAIR_DRAW') {
+        // Quick fountain-pen summon tap while the sketched staircase draws downward
+        setVisual('doodle', animClock < 0.2 ? 0 : 1);
+        if (now >= stateEnd) {
+          if (activeStair) {
+            state = 'STAIR_DESCEND';
+            stateStart = now;
+            animClock = 0;
+            facing = activeStair.dir;
+          } else {
+            startAction('IDLE', now);
+          }
+        }
+      } else if (state === 'STAIR_DESCEND') {
+        if (!activeStair) {
+          startAction('IDLE', now);
+        } else {
+          const u = Math.min(1, animClock / activeStair.durationSec);
+          const stepFloat = u * activeStair.steps;
+          const idx = Math.min(activeStair.steps - 1, Math.floor(stepFloat));
+          const frac = stepFloat - Math.floor(stepFloat);
+
+          // Real stepped descent: planted on tread first 45%, then steps cleanly down the riser
+          const treadEase = frac < 0.45 ? 0 : (frac - 0.45) / 0.55;
+          const smoothStepY = (Math.floor(stepFloat) + treadEase * treadEase * (3 - 2 * treadEase)) * activeStair.stepH;
+
+          x = activeStair.startX + activeStair.dir * activeStair.stepW * stepFloat;
+          y = activeStair.startY + smoothStepY;
+          facing = activeStair.dir;
+          setVisual('walk', Math.floor(animClock * 11.5) % 8);
+
+          // Erase already-passed steps gently behind his heels
+          const eraseTarget = idx - 1;
+          while (activeStair.erasedUpTo < eraseTarget) {
+            activeStair.erasedUpTo += 1;
+            activeStair.stepEls[activeStair.erasedUpTo]?.classList.add('erased');
+          }
+
+          if (u >= 1) {
+            const landed = resolvePlatformRect(activeStair.targetPlat) || scanPlatforms()[0];
+            currentPlat = landed;
+            x = Math.min(landed.right, Math.max(landed.left, activeStair.startX + activeStair.dir * activeStair.stepW * activeStair.steps));
+            y = landed.y;
+            consecutiveStationary = 0;
+            spawnLandingDust(x, y);
+            clearActiveStair(480);
+            if (quietMode) {
+              chooseNextBehavior(now);
+            } else if (pathQueue.length > 0 && advancePathQueue(now)) {
+              // Continue multi-hop route
+            } else if (currentPlat.isFloor && isNearViewportEdge(x)) {
+              faceInwardIfAtEdge();
+              startWalk(now);
+            } else {
+              startAction('IDLE', now);
+            }
           }
         }
       } else if (state === 'LAND') {
@@ -643,16 +1397,27 @@
         if (now >= stateEnd) {
           if (quietMode) {
             chooseNextBehavior(now);
-          } else if (currentPlat.isPerch && Math.random() < 0.72) {
-            // Perched on taped photo or paper top -> sit down & read or enjoy coffee!
+          } else if (pathQueue.length > 0 && advancePathQueue(now)) {
+            // Continue multi-hop BFS climb seamlessly!
+          } else if (currentPlat.isWallStep) {
+            // Never linger on an invisible wall-kick step
+            platforms = scanPlatforms();
+            const floor = platforms[0];
+            planJumpTo(floor, now);
+          } else if (currentPlat.isPhoto) {
+            // Arrived on taped portrait -> relax with book or cat-mug coffee!
             startAction(Math.random() < 0.65 ? 'SIT_READ' : 'COFFEE', now);
+          } else if (currentPlat.isFloor && isNearViewportEdge(x)) {
+            // Landed near screen edge -> immediately turn inward & stroll back!
+            faceInwardIfAtEdge();
+            startWalk(now);
           } else {
             startAction('IDLE', now);
           }
         }
       } else if (state === 'IDLE') {
-        setVisual('extras', 0);
-        // Gentle glance toward nearby mouse cursor
+        // Lively 4-frame idle blink / glance / adjust-glasses choreography
+        setVisual('idleLook', animClock < 0.36 ? 0 : idlePoseIdx);
         const distCursor = Math.hypot(cursorX - x, cursorY - (y - 54));
         if (distCursor < 160 && Math.abs(cursorX - x) > 18) {
           facing = cursorX >= x ? 1 : -1;
@@ -661,72 +1426,110 @@
           chooseNextBehavior(now);
         }
       } else if (state === 'SIT_READ') {
-        // Frame 1 (sit down) briefly, then frame 2 (absorbed reading)
-        setVisual('extras', animClock < 0.65 ? 1 : 2);
+        // Dedicated 4-frame sit -> open book -> turn page <-> absorbed reading loop
+        if (animClock < 0.45) {
+          setVisual('sitRead', 0);
+        } else if (animClock < 1.05) {
+          setVisual('sitRead', 1);
+        } else {
+          const readCycle = Math.floor((animClock - 1.05) / 1.15) % 2;
+          setVisual('sitRead', readCycle === 0 ? 3 : 2);
+        }
         if (!quietMode && now >= stateEnd) {
           startAction('STRETCH', now);
         }
       } else if (state === 'COFFEE') {
-        // Cycle cleanly across 4 coffee frames (blow -> sip -> happy warmth -> relaxed hold)
-        const seq = [0, 1, 2, 3, 0, 1, 2, 3];
-        const idx = seq[Math.floor(animClock / 0.85) % seq.length];
-        setVisual('coffee', idx);
+        // Full 8-frame chronological cat-mug coffee story (lift -> blow -> pause -> sip -> savor -> happy -> warm -> hold)
+        const total = Math.max(2.6, (stateEnd - stateStart) / 1000);
+        const f = Math.min(7, Math.floor((animClock / total) * 8));
+        setVisual('coffee', f);
         if (now >= stateEnd) {
           startAction('IDLE', now);
         }
       } else if (state === 'DOODLE') {
-        // Crouch -> sketch with pen -> spawn real fading blue-black ink doodle -> stand & admire
+        // Dedicated 4-frame crouch & uncap -> stroke 1 -> stroke 2 (spawns ink!) -> stand & admire
         if (animClock < 0.55) {
-          setVisual('jump', 0);
-        } else if (animClock < 2.2) {
-          setVisual('extras', 4);
-          if (!doodleSpawned && animClock > 1.25) {
-            doodleSpawned = true;
-            spawnInkDoodle(x, y, facing);
+          setVisual('doodle', 0);
+        } else if (animClock < 1.35) {
+          setVisual('doodle', 1);
+        } else if (animClock < 2.25) {
+          setVisual('doodle', 2);
+          if (!actionTriggered && animClock > 1.45) {
+            actionTriggered = true;
+            spawnInkDoodle(x, y, facing, detectZone(x, y, currentPlat));
           }
         } else {
-          setVisual('extras', 0);
+          setVisual('doodle', 3);
         }
         if (now >= stateEnd) {
-          startWalk(now);
+          startAction('IDLE', now);
+        }
+      } else if (state === 'MUSIC_VIBE') {
+        // Dedicated 4-frame rhythm groove (nod -> foot tap -> closed-eye sway -> soft snap)
+        setVisual('music', Math.floor(animClock * 2.4) % 4);
+        if (animClock >= nextNoteAt) {
+          nextNoteAt = animClock + rand(1.1, 1.8);
+          spawnMusicNote(x, y);
+        }
+        if (now >= stateEnd) {
+          startAction('IDLE', now);
         }
       } else if (state === 'NAP') {
-        // 0: sleepy yawn -> 1: curl up -> 2: snooze (with zZz) -> 3: wake up rub eye
-        const total = (stateEnd - stateStart) / 1000;
-        if (animClock < 1.1) {
+        // Full 8-frame chronological nap story: yawn -> drowsy -> curl -> snooze/breath -> half-awake -> rub eyes -> hair ruffle
+        const total = Math.max(3.2, (stateEnd - stateStart) / 1000);
+        const p = animClock / total;
+        if (p < 0.12) {
           setVisual('nap', 0);
-        } else if (animClock < 2.1) {
+        } else if (p < 0.24) {
           setVisual('nap', 1);
-        } else if (animClock < Math.max(3.2, total - 1.1)) {
+        } else if (p < 0.36) {
           setVisual('nap', 2);
-          if (!doodleSpawned && animClock > 2.4) {
-            doodleSpawned = true;
-            showBubble(pick(NAP_BUBBLES), 2800);
+        } else if (p < 0.72) {
+          // Deep sleep subtle breathing alternation between frames 3 & 4
+          setVisual('nap', Math.floor(animClock / 0.85) % 2 === 0 ? 3 : 4);
+          if (!actionTriggered && p > 0.42) {
+            actionTriggered = true;
+            showBubble(pick(NAP_BUBBLES), 2200);
           }
+        } else if (p < 0.82) {
+          setVisual('nap', 5);
+        } else if (p < 0.91) {
+          setVisual('nap', 6);
         } else {
-          setVisual('nap', 3);
+          setVisual('nap', 7);
         }
         if (now >= stateEnd) {
           startAction('STRETCH', now);
         }
       } else if (state === 'STRETCH' || state === 'THINK') {
         if (now >= stateEnd) {
-          if (Math.random() < 0.65) startWalk(now);
-          else chooseNextBehavior(now);
+          chooseNextBehavior(now);
         }
       }
 
-      // Subtle living micro-motion (gentle sit sway / breathing)
+      // Publish live buddy coordinates for Hero equipotential field & Pollen dots coupling
+      win.__buddyPos = {
+        x,
+        y: y - 54,
+        jumping: state === 'JUMP_AIR' || state === 'LAND',
+      };
+
+      // Subtle living micro-motion (music rhythm bob / seated sway / drag tilt)
       let extraRot = 0;
+      let extraBobY = 0;
       if (state === 'DRAGGED') {
         extraRot = Math.max(-14, Math.min(14, dragVx * 0.04));
+      } else if (state === 'STAIR_DESCEND') {
+        extraRot = facing * 3.2;
       } else if (state === 'SIT_READ' && animClock > 0.65) {
-        extraRot = Math.sin(animClock * 2.2) * 1.4;
+        extraRot = Math.sin(animClock * 2.1) * 1.4;
+      } else if (state === 'MUSIC_VIBE') {
+        extraRot = Math.sin(animClock * 4.4) * 2.1;
+        extraBobY = -Math.abs(Math.sin(animClock * 4.4)) * 3.0;
       }
 
-      // Position feet cleanly on (x, y)
       const leftPx = x - CELL_W / 2;
-      const topPx = y - CELL_H;
+      const topPx = y - CELL_H + extraBobY;
       walker!.style.transform = `translate3d(${leftPx.toFixed(1)}px, ${topPx.toFixed(1)}px, 0)`;
       sprite!.style.transform = `scaleX(${facing * squashX}) scaleY(${squashY}) rotate(${extraRot.toFixed(2)}deg)`;
 
@@ -741,12 +1544,20 @@
 </script>
 
 <style>
-  .paper-hero-stage {
+  .paper-hero-stage,
+  .buddy-fx-layer {
     position: fixed;
     inset: 0;
     pointer-events: none;
-    z-index: 90;
     overflow: hidden;
+  }
+
+  .buddy-fx-layer {
+    z-index: 88;
+  }
+
+  .paper-hero-stage {
+    z-index: 90;
   }
 
   .paper-hero-walker {
@@ -793,6 +1604,123 @@
     border-radius: 5px;
     white-space: nowrap;
     pointer-events: none;
+  }
+
+  /* Hand-Drawn Blue-Black + Folded-Paper Hatched Staircase */
+  :global(.paper-stair-svg) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+    transition: opacity 0.45s ease;
+  }
+
+  :global(.paper-stair-svg.stair-vanish) {
+    opacity: 0;
+  }
+
+  :global(.stair-step) {
+    transition: opacity 0.44s ease, transform 0.44s ease;
+  }
+
+  :global(.stair-step.erased) {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  :global(.stair-ink) {
+    stroke: var(--accent);
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 64;
+    stroke-dashoffset: 64;
+    animation: stairSketchDraw 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  :global(.stair-rail) {
+    stroke: var(--ink-muted);
+    stroke-width: 1.15;
+    stroke-linecap: round;
+    stroke-dasharray: 44;
+    stroke-dashoffset: 44;
+    opacity: 0.72;
+    animation: stairSketchDraw 0.26s ease-out forwards;
+  }
+
+  :global(.stair-post) {
+    stroke: var(--ink-muted);
+    stroke-width: 1.05;
+    stroke-linecap: round;
+    stroke-dasharray: 34;
+    stroke-dashoffset: 34;
+    opacity: 0.55;
+    animation: stairSketchDraw 0.24s ease-out forwards;
+  }
+
+  :global(.stair-shadow) {
+    opacity: 0;
+    animation: stairShadowIn 0.32s ease-out forwards;
+  }
+
+  @keyframes stairSketchDraw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes stairShadowIn {
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* Subtle landing pencil/chalk dust specks */
+  :global(.landing-dust) {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--ink-muted);
+    opacity: 0.52;
+    pointer-events: none;
+    animation: dustPuff 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes dustPuff {
+    from {
+      transform: translate(0, 0) scale(1);
+      opacity: 0.55;
+    }
+    to {
+      transform: translate(var(--dx), var(--dy)) scale(0.35);
+      opacity: 0;
+    }
+  }
+
+  /* Subtle floating blue-black music notes when near Music column */
+  :global(.music-note-fx) {
+    position: absolute;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    color: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    animation: noteFloat 1.8s ease-out forwards;
+  }
+
+  @keyframes noteFloat {
+    0% {
+      transform: translate(0, 4px) scale(0.8);
+      opacity: 0;
+    }
+    20% {
+      opacity: 0.78;
+    }
+    100% {
+      transform: translate(var(--drift), -36px) scale(1.05);
+      opacity: 0;
+    }
   }
 
   /* Real Fading Blue-Black Ink Doodles sketched onto the graph paper */

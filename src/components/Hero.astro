@@ -179,6 +179,27 @@ const dossierRows = [
         const inkStrong = cs.getPropertyValue('--ink-strong').trim() || '#171411';
         const borderSoft = cs.getPropertyValue('--border-soft').trim() || 'rgba(41,37,33,0.22)';
 
+        const buddy = (window as unknown as {
+          __buddyPos?: { x: number; y: number; jumping: boolean };
+        }).__buddyPos;
+
+        let bBgX = -999;
+        let bBgY = -999;
+        let bPolX = -999;
+        let bPolY = -999;
+        if (buddy && !reduced) {
+          const hr = heroSec!.getBoundingClientRect();
+          if (buddy.y > hr.top - 90 && buddy.y < hr.bottom + 90) {
+            bBgX = buddy.x - hr.left;
+            bBgY = buddy.y - hr.top;
+          }
+          const pr = polCanvas!.getBoundingClientRect();
+          if (buddy.y > pr.top - 90 && buddy.y < pr.bottom + 90) {
+            bPolX = buddy.x - pr.left;
+            bPolY = buddy.y - pr.top;
+          }
+        }
+
         bgCtx!.clearRect(0, 0, bgW, bgH);
         bgCtx!.lineWidth = 1;
         for (let y = 42; y < bgH - 18; y += 52) {
@@ -188,8 +209,15 @@ const dossierRows = [
           bgCtx!.globalAlpha = isAccentLine ? 0.22 : 0.26;
           for (let x = 0; x <= bgW; x += 28) {
             const d = Math.hypot(x - mouseBg.x, y - mouseBg.y);
-            const pull = mouseBg.x > 0 && !reduced ? (480 / (d + 58)) * (y < mouseBg.y ? -1 : 1) : 0;
-            const wy = y + Math.sin(x * 0.0065 + tick) * 3.8 + pull;
+            const pullMouse = mouseBg.x > 0 && !reduced ? (480 / (d + 58)) * (y < mouseBg.y ? -1 : 1) : 0;
+            let pullBuddy = 0;
+            if (bBgX > -200 && bBgX < bgW + 200) {
+              const bd = Math.hypot(x - bBgX, y - bBgY);
+              if (bd < 240) {
+                pullBuddy = ((buddy?.jumping ? 460 : 300) / (bd + 64)) * (y < bBgY ? -1 : 1);
+              }
+            }
+            const wy = y + Math.sin(x * 0.0065 + tick) * 3.8 + pullMouse + pullBuddy;
             x === 0 ? bgCtx!.moveTo(x, wy) : bgCtx!.lineTo(x, wy);
           }
           bgCtx!.stroke();
@@ -208,6 +236,18 @@ const dossierRows = [
               const f = (47 - dist) * 0.14;
               p.vx += (dx / dist) * f;
               p.vy += (dy / dist) * f;
+            }
+            if (bPolX > -80 && bPolX < polCanvas!.width + 80) {
+              const bdx = p.x - bPolX;
+              const bdy = p.y - bPolY;
+              const bd2 = bdx * bdx + bdy * bdy;
+              const rad2 = buddy?.jumping ? 4200 : 2800;
+              if (bd2 < rad2 && bd2 > 1) {
+                const bdist = Math.sqrt(bd2);
+                const bf = (Math.sqrt(rad2) - bdist) * (buddy?.jumping ? 0.12 : 0.075);
+                p.vx += (bdx / bdist) * bf;
+                p.vy += (bdy / bdist) * bf;
+              }
             }
             p.vx = (p.vx + (p.hx - p.x) * 0.09) * 0.8;
             p.vy = (p.vy + (p.hy - p.y) * 0.09) * 0.8;
