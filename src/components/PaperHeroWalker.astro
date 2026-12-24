@@ -1,6 +1,6 @@
 ---
 // Paper Hero v2 — Inner Rhythm Brain + Multi-Hop BFS Platformer + 5 Environment Couplings
-// 25-frame Retina WebP Sprite Sheets: walks real page lines, climbs to taped photo & columns,
+// 57-frame Retina WebP Sprite Sheets: walks real page lines, climbs to taped photo & columns,
 // wobbles taped photo on landing, puffs pencil/chalk dust, adapts to 4 quarters & Chess Clock theme,
 // perturbs Hero field/pollen canvas, and celebrates article read completion.
 ---
@@ -16,7 +16,7 @@
   <div
     id="paper-hero-walker"
     class="paper-hero-walker"
-    title="单击互动 · 长按拎起放上虚线 · 双击回角落安静看书"
+    title="单击互动 · 长按拎起放上虚线 · 双击原地坐下看书"
   >
     <span id="paper-hero-bubble" class="hero-bubble" hidden></span>
     <div id="paper-hero-sprite" class="paper-hero-sprite"></div>
@@ -26,8 +26,9 @@
 <script>
   const SHEETS = {
     walk: { url: '/images/hero/sheets/walk.webp', frames: 8 },
+    stairDown: { url: '/images/hero/sheets/stair_down.webp?v=1', frames: 4 },
     jump: { url: '/images/hero/sheets/jump.webp', frames: 4 },
-    sitRead: { url: '/images/hero/sheets/sit_read.webp', frames: 4 },
+    sitRead: { url: '/images/hero/sheets/sit_read.webp?v=3', frames: 8 },
     doodle: { url: '/images/hero/sheets/doodle.webp', frames: 4 },
     music: { url: '/images/hero/sheets/music.webp', frames: 4 },
     idleLook: { url: '/images/hero/sheets/idle_look.webp', frames: 4 },
@@ -154,7 +155,10 @@
     });
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let quietMode = localStorage.getItem('buddy-quiet') === 'on' || reduced;
+    try {
+      localStorage.removeItem('buddy-quiet');
+    } catch {}
+    let quietMode = reduced;
     const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 
     // 1. Live DOM Platform Scanner + Side-Margin Wall-Kick Stepping Stones
@@ -594,7 +598,7 @@
       window.setTimeout(() => svg.remove(), fadeMs + 80);
     }
 
-    // Summon a hand-drawn blue-black + folded-paper hatch staircase descending to a lower platform
+    // Summon a hand-drawn blue-black + folded-paper hatch staircase flush between upper & lower dashed lines
     function planStairDescent(target: Platform, now: number): boolean {
       const dy = target.y - y;
       if (dy < 70 || target.isWallStep) return false;
@@ -602,30 +606,45 @@
       if (!layer) return false;
 
       const vw = window.innerWidth;
-      const steps = Math.max(4, Math.min(24, Math.round(dy / 16)));
+      // Architectural human stair proportions matching stair_down.webp (14-16px risers, 23-24px treads)
+      const steps = Math.max(4, Math.min(24, Math.round(dy / 15.5)));
       const stepH = dy / steps;
-      const desiredRun = steps * 16;
+      const desiredStepW = 24;
+      const desiredRun = steps * desiredStepW;
 
-      const minLandX = Math.max(target.left + 12, 62);
-      const maxLandX = Math.min(target.right - 12, vw - 62);
-      const spaceR = maxLandX - x;
-      const spaceL = x - minLandX;
-      const minRun = steps * 8.5;
+      // Keep top anchor cleanly inside upper dashed line & final landing cleanly inside lower dashed line
+      const startFootX = Math.min(currentPlat.right - 14, Math.max(currentPlat.left + 14, x));
+      const minLandX = Math.max(target.left + 18, 66);
+      const maxLandX = Math.min(target.right - 18, vw - 66);
+      if (maxLandX - minLandX < 64) return false;
+
+      const spaceR = maxLandX - startFootX;
+      const spaceL = startFootX - minLandX;
+      const minRun = steps * 14;
       if (spaceR < minRun && spaceL < minRun) return false;
 
-      // Prefer direction with ample landing space (biasing toward viewport center if both fit)
       let dir = 1;
-      if (spaceR >= desiredRun && spaceL >= desiredRun) {
-        dir = x < vw * 0.5 ? 1 : -1;
+      if (startFootX < minLandX) {
+        dir = 1;
+      } else if (startFootX > maxLandX) {
+        dir = -1;
+      } else if (spaceR >= desiredRun && spaceL >= desiredRun) {
+        dir = startFootX < vw * 0.5 ? 1 : -1;
       } else {
         dir = spaceR >= spaceL ? 1 : -1;
       }
 
       const avail = dir === 1 ? spaceR : spaceL;
-      const run = Math.min(desiredRun, Math.max(minRun, avail - 8));
-      const stepW = run / steps;
+      const minRequiredToEnter = dir === 1 ? Math.max(0, minLandX - startFootX) : Math.max(0, startFootX - maxLandX);
+      const run = Math.min(Math.max(desiredRun, minRequiredToEnter), Math.max(minRun, avail - 12));
+      const endFootX = startFootX + dir * run;
+      if (endFootX < minLandX - 2 || endFootX > maxLandX + 2) return false;
 
-      clearActiveStair(200);
+      const stepW = run / steps;
+      // Step 0's tread is centered around startFootX so the boy stands solidly in the middle of tread 0!
+      const treadOriginX = startFootX - dir * stepW * 0.45;
+
+      clearActiveStair(240);
       stairUid += 1;
       const patId = `stair-hatch-${stairUid}`;
       const NS = 'http://www.w3.org/2000/svg';
@@ -659,30 +678,30 @@
 
       const stepEls: SVGGElement[] = [];
       for (let i = 0; i < steps; i++) {
-        const sx = x + dir * i * stepW;
+        const sx = treadOriginX + dir * i * stepW;
         const sy = y + i * stepH;
         const nx = sx + dir * stepW;
-        const ny = sy + stepH;
-        const delayMs = i * 24;
+        const ny = i === steps - 1 ? target.y : sy + stepH;
+        const delayMs = i * 52;
 
         const g = document.createElementNS(NS, 'g');
         g.setAttribute('class', 'stair-step');
 
-        // 1. Folded-paper hatched shadow wedge beneath each step
+        // 1. Folded-paper hatched shadow wedge strictly clamped ABOVE target.y (never pierces lower dashed line!)
         const shadow = document.createElementNS(NS, 'polygon');
-        const depthY = Math.min(window.innerHeight, sy + stepH + 9);
+        const depthY = Math.min(target.y, sy + stepH + 6);
         shadow.setAttribute(
           'points',
           `${sx.toFixed(1)},${sy.toFixed(1)} ${nx.toFixed(1)},${sy.toFixed(1)} ${nx.toFixed(1)},${ny.toFixed(1)} ${sx.toFixed(1)},${depthY.toFixed(1)}`
         );
         shadow.setAttribute('fill', `url(#${patId})`);
         shadow.setAttribute('class', 'stair-shadow');
-        shadow.style.animationDelay = `${delayMs + 110}ms`;
+        shadow.style.animationDelay = `${delayMs + 160}ms`;
         g.appendChild(shadow);
 
-        // 2. Crisp hand-drawn blue-black ink tread + riser line
+        // 2. Crisp hand-drawn blue-black ink tread + riser line (flush at top & bottom dashed lines)
         const stroke = document.createElementNS(NS, 'path');
-        const jitter = i % 2 === 0 ? 0.5 : -0.4;
+        const jitter = i === 0 || i === steps - 1 ? 0 : i % 2 === 0 ? 0.4 : -0.35;
         stroke.setAttribute(
           'd',
           `M${sx.toFixed(1)} ${(sy + jitter).toFixed(1)} L${nx.toFixed(1)} ${sy.toFixed(1)} L${nx.toFixed(1)} ${ny.toFixed(1)}`
@@ -691,25 +710,35 @@
         stroke.style.animationDelay = `${delayMs}ms`;
         g.appendChild(stroke);
 
-        // 3. Delicate sketched handrail segment + slender newel posts
+        // 3. Delicate sketched handrail segment + slender newel posts anchored flush at top & bottom
         const rail = document.createElementNS(NS, 'path');
         rail.setAttribute(
           'd',
           `M${sx.toFixed(1)} ${(sy - 26).toFixed(1)} L${nx.toFixed(1)} ${(ny - 26).toFixed(1)}`
         );
         rail.setAttribute('class', 'stair-rail');
-        rail.style.animationDelay = `${delayMs + 50}ms`;
+        rail.style.animationDelay = `${delayMs + 80}ms`;
         g.appendChild(rail);
 
-        if (i === 0 || i === steps - 1 || i % 3 === 0) {
+        if (i === 0 || i % 3 === 0) {
           const post = document.createElementNS(NS, 'line');
           post.setAttribute('x1', sx.toFixed(1));
           post.setAttribute('y1', (sy - 26).toFixed(1));
           post.setAttribute('x2', sx.toFixed(1));
           post.setAttribute('y2', sy.toFixed(1));
           post.setAttribute('class', 'stair-post');
-          post.style.animationDelay = `${delayMs + 70}ms`;
+          post.style.animationDelay = `${delayMs + 100}ms`;
           g.appendChild(post);
+        }
+        if (i === steps - 1) {
+          const endPost = document.createElementNS(NS, 'line');
+          endPost.setAttribute('x1', nx.toFixed(1));
+          endPost.setAttribute('y1', (ny - 26).toFixed(1));
+          endPost.setAttribute('x2', nx.toFixed(1));
+          endPost.setAttribute('y2', ny.toFixed(1));
+          endPost.setAttribute('class', 'stair-post');
+          endPost.style.animationDelay = `${delayMs + 120}ms`;
+          g.appendChild(endPost);
         }
 
         svg.appendChild(g);
@@ -718,23 +747,27 @@
 
       layer.appendChild(svg);
 
+      // Natural human downstairs cadence: ~0.44s per step (~54px/s horizontal, matching relaxed stroll)
+      const durationSec = Math.max(1.8, steps * 0.44);
+
+      x = startFootX;
       facing = dir;
       activeStair = {
         svg,
         stepEls,
-        startX: x,
+        startX: startFootX,
         startY: y,
         dir,
         steps,
         stepW,
         stepH,
-        durationSec: Math.max(0.85, steps * 0.165),
+        durationSec,
         targetPlat: target,
         erasedUpTo: -1,
       };
       state = 'STAIR_DRAW';
       stateStart = now;
-      stateEnd = now + Math.min(540, 320 + steps * 14);
+      stateEnd = now + Math.min(1350, 560 + steps * 44);
       animClock = 0;
       setVisual('doodle', 0);
       return true;
@@ -795,7 +828,7 @@
         consecutiveStationary += 1;
         rememberAction('SIT_READ');
         setVisual('sitRead', 0);
-        stateEnd = now + (quietMode ? 99999999 : isCozyPerch ? rand(5000, 6500) : rand(3000, 4400));
+        stateEnd = now + (quietMode ? 99999999 : isCozyPerch ? rand(5600, 7400) : rand(4200, 5600));
         energy = Math.min(100, energy + 16);
         if (!quietMode && Math.random() < 0.65) showBubble(pick(READ_BUBBLES), 2100);
       } else if (next === 'COFFEE') {
@@ -1028,12 +1061,11 @@
     }
     window.addEventListener('scroll', checkArticleFinished, { passive: true });
 
-    // Quiet Mode Toggle
+    // Quiet Mode Toggle (session-only via ⌘K so it never permanently traps the buddy in the bottom corner)
     function setQuietMode(next: boolean, announce = true) {
       quietMode = next;
       pathQueue = [];
       clearActiveStair(260);
-      localStorage.setItem('buddy-quiet', next ? 'on' : 'off');
       window.dispatchEvent(new CustomEvent('buddy-mode-changed', { detail: { quiet: next } }));
       const now = performance.now();
       if (next) {
@@ -1106,6 +1138,10 @@
       if (isDragging) {
         isDragging = false;
         activeJump = null;
+        if (quietMode) {
+          quietMode = false;
+          window.dispatchEvent(new CustomEvent('buddy-mode-changed', { detail: { quiet: false } }));
+        }
         platforms = scanPlatforms();
         vx = Math.max(-260, Math.min(260, dragVx * 0.45));
         vy = 20;
@@ -1117,7 +1153,16 @@
 
       if (now - lastClickTime < 340) {
         lastClickTime = 0;
-        setQuietMode(!quietMode, true);
+        pathQueue = [];
+        clearActiveStair(200);
+        if (quietMode) {
+          setQuietMode(false, true);
+        } else if (state === 'SIT_READ') {
+          startAction('STRETCH', now);
+          showBubble('继续逛逛 ♪', 1400);
+        } else {
+          startAction('SIT_READ', now);
+        }
         return;
       }
       lastClickTime = now;
@@ -1335,8 +1380,8 @@
           }
         }
       } else if (state === 'STAIR_DRAW') {
-        // Quick fountain-pen summon tap while the sketched staircase draws downward
-        setVisual('doodle', animClock < 0.2 ? 0 : 1);
+        // Unhurried fountain-pen sketch summon while the staircase draws cleanly downward
+        setVisual('doodle', animClock < 0.28 ? 0 : animClock < 0.65 ? 1 : 2);
         if (now >= stateEnd) {
           if (activeStair) {
             state = 'STAIR_DESCEND';
@@ -1355,17 +1400,50 @@
           const stepFloat = u * activeStair.steps;
           const idx = Math.min(activeStair.steps - 1, Math.floor(stepFloat));
           const frac = stepFloat - Math.floor(stepFloat);
+          const baseFootX = activeStair.startX + activeStair.dir * activeStair.stepW * idx;
+          const baseFootY = activeStair.startY + activeStair.stepH * idx;
 
-          // Real stepped descent: planted on tread first 45%, then steps cleanly down the riser
-          const treadEase = frac < 0.45 ? 0 : (frac - 0.45) / 0.55;
-          const smoothStepY = (Math.floor(stepFloat) + treadEase * treadEase * (3 - 2 * treadEase)) * activeStair.stepH;
+          // Dedicated 4-frame real human stair-descent biomechanics (stair_down.webp):
+          // Frame 0 (0.00..0.28): Front leg reaches forward & DOWN past nosing while back foot stays on upper tread i
+          // Frame 1 (0.28..0.56): Split-level contact — front foot plants SOLIDLY on lower tread i+1, back foot still on tread i
+          // Frame 2 (0.56..0.82): Weight shifts over lower tread i+1; trailing back foot lifts off tread i & follows down
+          // Frame 3 (0.82..1.00): Both feet gathered cleanly on lower tread i+1, body fully descended & ready for next step
+          let stepDx = 0;
+          let stepDy = 0;
+          let stairFrame = 0;
 
-          x = activeStair.startX + activeStair.dir * activeStair.stepW * stepFloat;
-          y = activeStair.startY + smoothStepY;
+          if (frac < 0.28) {
+            const p = frac / 0.28;
+            const smooth = p * p * (3 - 2 * p);
+            stepDx = 0.42 * smooth;
+            stepDy = 0.72 * smooth;
+            stairFrame = 0;
+          } else if (frac < 0.56) {
+            const p = (frac - 0.28) / 0.28;
+            const smooth = p * p * (3 - 2 * p);
+            stepDx = 0.42 + 0.26 * smooth;
+            stepDy = 0.72 + 0.28 * smooth;
+            stairFrame = 1;
+          } else if (frac < 0.82) {
+            const p = (frac - 0.56) / 0.26;
+            const smooth = p * p * (3 - 2 * p);
+            stepDx = 0.68 + 0.26 * smooth;
+            stepDy = 1.0;
+            stairFrame = 2;
+          } else {
+            const p = (frac - 0.82) / 0.18;
+            const smooth = p * p * (3 - 2 * p);
+            stepDx = 0.94 + 0.06 * smooth;
+            stepDy = 1.0;
+            stairFrame = 3;
+          }
+
+          x = baseFootX + activeStair.dir * activeStair.stepW * stepDx;
+          y = baseFootY + activeStair.stepH * stepDy;
           facing = activeStair.dir;
-          setVisual('walk', Math.floor(animClock * 11.5) % 8);
+          setVisual('stairDown', stairFrame);
 
-          // Erase already-passed steps gently behind his heels
+          // Erase already-passed upper steps gently behind his heels
           const eraseTarget = idx - 1;
           while (activeStair.erasedUpTo < eraseTarget) {
             activeStair.erasedUpTo += 1;
@@ -1379,7 +1457,7 @@
             y = landed.y;
             consecutiveStationary = 0;
             spawnLandingDust(x, y);
-            clearActiveStair(480);
+            clearActiveStair(560);
             if (quietMode) {
               chooseNextBehavior(now);
             } else if (pathQueue.length > 0 && advancePathQueue(now)) {
@@ -1426,14 +1504,21 @@
           chooseNextBehavior(now);
         }
       } else if (state === 'SIT_READ') {
-        // Dedicated 4-frame sit -> open book -> turn page <-> absorbed reading loop
-        if (animClock < 0.45) {
+        // Full 8-frame grounded sit-and-read story on the dashed line:
+        // 0: crouch down -> 1: sit solidly -> 2: open book -> [3: read, 4: turn page, 5: smile, 6: ponder] -> 7: close & palm on line -> 0: push up
+        const timeLeft = (stateEnd - now) / 1000;
+        if (animClock < 0.28) {
           setVisual('sitRead', 0);
-        } else if (animClock < 1.05) {
+        } else if (animClock < 0.62) {
           setVisual('sitRead', 1);
+        } else if (animClock < 1.05) {
+          setVisual('sitRead', 2);
+        } else if (!quietMode && timeLeft <= 0.44) {
+          setVisual('sitRead', timeLeft > 0.2 ? 7 : 0);
         } else {
-          const readCycle = Math.floor((animClock - 1.05) / 1.15) % 2;
-          setVisual('sitRead', readCycle === 0 ? 3 : 2);
+          const readSeq = [3, 3, 4, 5, 5, 6, 6, 3, 4, 5];
+          const stepIdx = Math.floor((animClock - 1.05) / 0.64) % readSeq.length;
+          setVisual('sitRead', readSeq[stepIdx]);
         }
         if (!quietMode && now >= stateEnd) {
           startAction('STRETCH', now);
@@ -1520,9 +1605,12 @@
       if (state === 'DRAGGED') {
         extraRot = Math.max(-14, Math.min(14, dragVx * 0.04));
       } else if (state === 'STAIR_DESCEND') {
-        extraRot = facing * 3.2;
-      } else if (state === 'SIT_READ' && animClock > 0.65) {
-        extraRot = Math.sin(animClock * 2.1) * 1.4;
+        // Keep sneaker sole flush with the hand-drawn stair tread line; sprite already has natural downward lean
+        extraBobY = 1.5;
+      } else if (state === 'SIT_READ') {
+        // Grounded directly on top of the dashed line (hips + sneakers flush on plat.y, zero dangling/piercing)
+        extraBobY = 2;
+        if (animClock > 0.65) extraRot = Math.sin(animClock * 1.8) * 0.75;
       } else if (state === 'MUSIC_VIBE') {
         extraRot = Math.sin(animClock * 4.4) * 2.1;
         extraBobY = -Math.abs(Math.sin(animClock * 4.4)) * 3.0;
@@ -1620,7 +1708,7 @@
   }
 
   :global(.stair-step) {
-    transition: opacity 0.44s ease, transform 0.44s ease;
+    transition: opacity 0.68s ease, transform 0.68s ease;
   }
 
   :global(.stair-step.erased) {
@@ -1635,7 +1723,7 @@
     stroke-linejoin: round;
     stroke-dasharray: 64;
     stroke-dashoffset: 64;
-    animation: stairSketchDraw 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: stairSketchDraw 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   :global(.stair-rail) {
@@ -1645,7 +1733,7 @@
     stroke-dasharray: 44;
     stroke-dashoffset: 44;
     opacity: 0.72;
-    animation: stairSketchDraw 0.26s ease-out forwards;
+    animation: stairSketchDraw 0.42s ease-out forwards;
   }
 
   :global(.stair-post) {
@@ -1655,12 +1743,12 @@
     stroke-dasharray: 34;
     stroke-dashoffset: 34;
     opacity: 0.55;
-    animation: stairSketchDraw 0.24s ease-out forwards;
+    animation: stairSketchDraw 0.38s ease-out forwards;
   }
 
   :global(.stair-shadow) {
     opacity: 0;
-    animation: stairShadowIn 0.32s ease-out forwards;
+    animation: stairShadowIn 0.5s ease-out forwards;
   }
 
   @keyframes stairSketchDraw {
